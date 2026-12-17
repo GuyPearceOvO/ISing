@@ -8,8 +8,6 @@ export const zhCN = {
   homeStartTest: '开始声音测试',
   testTitle: '声音测试',
   resultTitle: '测试结果',
-  placeholderNote: '这一页还在开发中。',
-  backHome: '回到首页',
 
   // Voice test flow (SPEC-02)
   voiceTest: {
@@ -48,6 +46,35 @@ export const zhCN = {
     finishedRecorded: (frameCount: number) => `已录好（${frameCount} 帧）`,
     finishedSkipped: '已跳过',
     viewResult: '查看结果',
+  },
+
+  // Voice test result (SPEC-02)
+  result: {
+    noResult: '还没有测试结果。',
+    startTest: '开始声音测试',
+    retest: '重新测试',
+    rangeInsufficient: '这次没有测到足够的声音（两段滑音加起来至少要唱 1 秒），请再测一次。',
+    rangeLine: (low: string, high: string) => `最低 ${low} / 最高 ${high}`,
+    comfortLine: (low: string, high: string, span: string) => `舒适 ${low}–${high}（约 ${span}）`,
+    span: (semitones: number) => {
+      const octaves = Math.floor(semitones / 12)
+      const rest = semitones % 12
+      if (octaves === 0) return `${rest} 个半音`
+      return rest === 0 ? `${octaves} 个八度` : `${octaves} 个八度 + ${rest} 个半音`
+    },
+    legendRange: '可用音域',
+    legendComfort: '舒适音区',
+    fallbackSkipped: '③ 长音这次跳过了，舒适音区先按音域中间的一半估算。',
+    fallbackUnstable: '3 个长音这次都还没达到稳定标准，舒适音区先按音域中间的一半估算。',
+    notesTitle: '长音稳定度',
+    noteStable: '✓ 稳定',
+    noteWobble: '↕ 音高有波动',
+    noteSharp: '↑ 比参考音高',
+    noteFlat: '↓ 比参考音低',
+    noteSparse: '有效声音不到一半',
+    noteInsufficient: '数据不足，请再唱一次',
+    noteDetails: (stdCents: number, offsetCents: number) =>
+      `波动 ${stdCents} cents · 平均${offsetCents > 0 ? '偏高' : offsetCents < 0 ? '偏低' : '偏离'} ${Math.abs(offsetCents)} cents`,
   },
 
   // Pitch probe (SPEC-01, now at /debug)

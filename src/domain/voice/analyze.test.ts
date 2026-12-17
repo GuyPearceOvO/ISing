@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { midiToHz } from '../music/pitch'
 import {
   MIN_VOICED_MS,
+  STABLE_OFFSET_MAX_CENTS,
   STABLE_STD_MAX_CENTS,
   analyzeSustainedNote,
+  analyzeVoiceTest,
+  comfortZone,
   computeVocalRange,
   frameIntervalMs,
   referenceNotesMidi,
@@ -181,6 +184,16 @@ describe('analyzeSustainedNote', () => {
     const frames = Array.from({ length: durationFrames }, (_, i) => voicedFrame(57.3, i))
     const result = analyzeSustainedNote(frames, 57)
     expect(result.ok && result.meanOffsetCents).toBeCloseTo(30, 6)
+    expect(result.ok && result.isStable).toBe(true)
+  })
+
+  it(`is not stable when the mean is more than ${STABLE_OFFSET_MAX_CENTS} cents off the reference`, () => {
+    const sharp = Array.from({ length: durationFrames }, (_, i) => voicedFrame(57.6, i))
+    expect(analyzeSustainedNote(sharp, 57)).toMatchObject({ ok: true, isStable: false })
+    const flat = Array.from({ length: durationFrames }, (_, i) => voicedFrame(56.4, i))
+    expect(analyzeSustainedNote(flat, 57)).toMatchObject({ ok: true, isStable: false })
+    const justInside = Array.from({ length: durationFrames }, (_, i) => voicedFrame(57.49, i))
+    expect(analyzeSustainedNote(justInside, 57)).toMatchObject({ ok: true, isStable: true })
   })
 
   it('is not stable when the pitch wobbles more than the limit', () => {
@@ -217,5 +230,87 @@ describe('analyzeSustainedNote', () => {
     const frames = Array.from({ length: durationFrames }, (_, i) => silentFrame(i))
     expect(analyzeSustainedNote(frames, 57)).toEqual({ ok: false, reason: 'insufficient-data' })
     expect(analyzeSustainedNote([], 57)).toEqual({ ok: false, reason: 'insufficient-data' })
+  })
+})
+
+describe('comfortZone', () => {
+  const range = { lowMidi: 40, highMidi: 64 }
+  const stable = { ok: true as const, stdCents: 10, meanOffsetCents: 0, voicedRatio: 1, isStable: true }
+  const unstable = { ...stable, isStable: false }
+
+  it('spans the stable notes\' references, widened by 2 semitones each side', () => {
+    const notes = [
+      { referenceMidi: 46, stats: stable },
+      { referenceMidi: 52, stats: stable },
+      { referenceMidi: 58, stats: stable },
+    ]
+    expect(comfortZone(range, notes)).toEqual({ lowMidi: 44, highMidi: 60, source: 'sustain' })
+  })
+
+  it('uses only the stable notes', () => {
+    const notes = [
+      { referenceMidi: 46, stats: unstable },
+      { referenceMidi: 52, stats: stable },
+      { referenceMidi: 58, stats: { ok: false as const, reason: 'insufficient-data' as const } },
+    ]
+    expect(comfortZone(range, notes)).toEqual({ lowMidi: 50, highMidi: 54, source: 'sustain' })
+  })
+
+  it('never goes outside the usable range', () => {
+    const narrow = { lowMidi: 45, highMidi: 50 }
+    const notes = [
+      { referenceMidi: 46, stats: stable },
+      { referenceMidi: 49, stats: stable },
+    ]
+    expect(comfortZone(narrow, notes)).toEqual({ lowMidi: 45, highMidi: 50, source: 'sustain' })
+  })
+
+  it('falls back to the middle half of the usable range when no note is stable', () => {
+    // 40 + 0.25 * 24 = 46, 40 + 0.75 * 24 = 58
+    const notes = [{ referenceMidi: 52, stats: unstable }]
+    expect(comfortZone(range, notes)).toEqual({ lowMidi: 46, highMidi: 58, source: 'range-fallback' })
+    expect(comfortZone(range, [])).toEqual({ lowMidi: 46, highMidi: 58, source: 'range-fallback' })
+  })
+
+  it('rounds the fallback to semitones (range E2..A4)', () => {
+    // 40 + 0.25 * 29 = 47.25 -> 47, 40 + 0.75 * 29 = 61.75 -> 62
+    expect(comfortZone({ lowMidi: 40, highMidi: 69 }, [])).toMatchObject({ lowMidi: 47, highMidi: 62 })
+  })
+})
+
+describe('analyzeVoiceTest', () => {
+  const glide = (fromMidi: number, toMidi: number, startIndex: number) =>
+    uniformRange(fromMidi, toMidi, 600).map((pitchMidi, i) => voicedFrame(pitchMidi, startIndex + i))
+  const glideFrames = [...glide(52, 40, 0), ...glide(52, 64, 600)]
+  const note = (pitchMidi: number) => Array.from({ length: 180 }, (_, i) => voicedFrame(pitchMidi, i))
+
+  it('computes range, reference notes, per-note stats and comfort zone', () => {
+    // Range 41..63 -> references 47 (41 + 5.5 -> 46.5 -> 47), 52, 58 (57.5 -> 58)
+    const result = analyzeVoiceTest({ glideFrames, sustainTakes: [note(47), note(52), note(58)] })
+    expect(result.range).toMatchObject({ ok: true, lowMidi: 41, highMidi: 63 })
+    expect(result.notes.map((n) => n.referenceMidi)).toEqual([47, 52, 58])
+    expect(result.notes.every((n) => n.stats.ok && n.stats.isStable)).toBe(true)
+    expect(result.comfort).toEqual({ lowMidi: 45, highMidi: 60, source: 'sustain' })
+    expect(result.sustainSkipped).toBe(false)
+  })
+
+  it('marks a skipped sustain segment and falls back for the comfort zone', () => {
+    const result = analyzeVoiceTest({ glideFrames, sustainTakes: null })
+    expect(result.sustainSkipped).toBe(true)
+    expect(result.notes).toEqual([])
+    expect(result.comfort).toMatchObject({ source: 'range-fallback', lowMidi: 47, highMidi: 58 })
+  })
+
+  it('returns insufficient data and no comfort zone when the glides have no usable sound', () => {
+    const silent = Array.from({ length: 1200 }, (_, i) => silentFrame(i))
+    const result = analyzeVoiceTest({ glideFrames: silent, sustainTakes: null })
+    expect(result.range).toEqual({ ok: false, reason: 'insufficient-data' })
+    expect(result.comfort).toBeNull()
+    expect(result.notes).toEqual([])
+  })
+
+  it('is plain JSON (can be stored and read back unchanged)', () => {
+    const result = analyzeVoiceTest({ glideFrames, sustainTakes: [note(47), note(52), note(58)] })
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result)
   })
 })

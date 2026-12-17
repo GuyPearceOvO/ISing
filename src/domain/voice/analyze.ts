@@ -1,4 +1,4 @@
-// Voice test analysis (SPEC-02): usable range from glides, stability of sustained notes.
+// Voice test analysis (SPEC-02): usable range from glides, stability of sustained notes, comfort zone.
 // Pure functions only: frames in, numbers out.
 import { isVoicedFrame, type FrameReading } from '../music/frame'
 import { hzToMidi } from '../music/pitch'
@@ -28,11 +28,19 @@ export const MIN_VOICED_MS = 1000
 export const SUSTAIN_TRIM_MS = 500
 
 /**
- * A sustained note counts as stable when std < 30 cents and >= 50% of frames are voiced.
- * 【不确定】Provisional thresholds from SPEC-02 §3; tune with real recordings (vocal-audio-expert).
+ * A sustained note counts as stable when std < 30 cents and >= 50% of frames are voiced (SPEC-02 §3),
+ * and its mean is within 50 cents of the reference (added by GU on 2026-12-17, option C).
+ * 【不确定】Provisional thresholds; tune with real recordings (vocal-audio-expert).
  */
 export const STABLE_STD_MAX_CENTS = 30
 export const STABLE_VOICED_RATIO_MIN = 0.5
+export const STABLE_OFFSET_MAX_CENTS = 50
+
+/** Comfort zone = stable notes' references widened by this many semitones each side (SPEC-02 §3). */
+export const COMFORT_MARGIN_SEMITONES = 2
+
+/** Fallback comfort zone: this part of the usable range, by position (GU chose option B). */
+export const COMFORT_FALLBACK_POSITIONS = [0.25, 0.75] as const
 
 export interface InsufficientData {
   ok: false
@@ -145,6 +153,79 @@ export function analyzeSustainedNote(
     stdCents,
     meanOffsetCents: (meanMidi - referenceMidi) * 100,
     voicedRatio,
-    isStable: stdCents < STABLE_STD_MAX_CENTS && voicedRatio >= STABLE_VOICED_RATIO_MIN,
+    isStable:
+      stdCents < STABLE_STD_MAX_CENTS &&
+      voicedRatio >= STABLE_VOICED_RATIO_MIN &&
+      Math.abs((meanMidi - referenceMidi) * 100) <= STABLE_OFFSET_MAX_CENTS,
   }
+}
+
+export interface SustainedNoteResult {
+  referenceMidi: number
+  stats: SustainedNoteStats | InsufficientData
+}
+
+export interface ComfortZone {
+  lowMidi: number
+  highMidi: number
+  /** 'sustain' = from stable sustained notes; 'range-fallback' = middle half of the usable range. */
+  source: 'sustain' | 'range-fallback'
+}
+
+/**
+ * Comfort zone: the span of the stable notes' reference notes (GU chose option C: reference, not the
+ * sung pitch), widened by COMFORT_MARGIN_SEMITONES each side and clamped to the usable range.
+ * Without any stable note: the middle half of the usable range by position (option B), rounded.
+ */
+export function comfortZone(
+  range: { lowMidi: number; highMidi: number },
+  notes: readonly SustainedNoteResult[],
+): ComfortZone {
+  const stableRefsMidi = notes.filter((n) => n.stats.ok && n.stats.isStable).map((n) => n.referenceMidi)
+  if (stableRefsMidi.length === 0) {
+    const spanMidi = range.highMidi - range.lowMidi
+    const [lowPosition, highPosition] = COMFORT_FALLBACK_POSITIONS
+    return {
+      lowMidi: Math.round(range.lowMidi + spanMidi * lowPosition),
+      highMidi: Math.round(range.lowMidi + spanMidi * highPosition),
+      source: 'range-fallback',
+    }
+  }
+  return {
+    lowMidi: Math.max(range.lowMidi, Math.min(...stableRefsMidi) - COMFORT_MARGIN_SEMITONES),
+    highMidi: Math.min(range.highMidi, Math.max(...stableRefsMidi) + COMFORT_MARGIN_SEMITONES),
+    source: 'sustain',
+  }
+}
+
+export interface VoiceTestInput {
+  /** Frames of both glide segments (low and high), in any order of segments. */
+  glideFrames: readonly VoiceFrame[]
+  /** One frame list per sustained note in reference order, or null when the segment was skipped. */
+  sustainTakes: readonly (readonly VoiceFrame[])[] | null
+}
+
+/** Everything the result page shows. Plain JSON so it can be stored as is. */
+export interface VoiceTestResult {
+  range: VocalRange | InsufficientData
+  notes: SustainedNoteResult[]
+  comfort: ComfortZone | null
+  sustainSkipped: boolean
+}
+
+/**
+ * Full voice test analysis. Reference notes are re-derived from the glides with referenceNotesMidi,
+ * the same way the test page chose the tones it played.
+ */
+export function analyzeVoiceTest({ glideFrames, sustainTakes }: VoiceTestInput): VoiceTestResult {
+  const range = computeVocalRange(glideFrames)
+  const sustainSkipped = sustainTakes === null
+  if (!range.ok) return { range, notes: [], comfort: null, sustainSkipped }
+
+  const referencesMidi = referenceNotesMidi(range)
+  const notes: SustainedNoteResult[] = (sustainTakes ?? []).map((frames, i) => ({
+    referenceMidi: referencesMidi[i],
+    stats: analyzeSustainedNote(frames, referencesMidi[i]),
+  }))
+  return { range, notes, comfort: comfortZone(range, notes), sustainSkipped }
 }

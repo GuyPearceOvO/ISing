@@ -4,8 +4,15 @@ import { Link } from 'react-router'
 import { PitchGraph } from '../../components/PitchGraph'
 import { isVoicedFrame } from '../../domain/music/frame'
 import { midiToHz } from '../../domain/music/pitch'
-import { computeVocalRange, referenceNotesMidi, type VoiceFrame } from '../../domain/voice/analyze'
+import {
+  analyzeVoiceTest,
+  computeVocalRange,
+  referenceNotesMidi,
+  type VoiceFrame,
+  type VoiceTestResult,
+} from '../../domain/voice/analyze'
 import { zhCN } from '../../lib/i18n/zh-CN'
+import type { ResultLocationState } from '../voice-result/ResultPage'
 import {
   INITIAL_TEST_STATE,
   SEGMENTS,
@@ -51,6 +58,23 @@ export function VoiceTestPage() {
     return range.ok ? referenceNotesMidi(range) : null
   }, [state.outcomes])
   const sustainBlocked = segment.id === 'sustain' && referenceNotes === null
+
+  // Full analysis once the test is over (SPEC-02 step 5).
+  const result: VoiceTestResult | null = useMemo(() => {
+    if (state.phase !== 'finished') return null
+    const recordedFrames = (id: SegmentId) => {
+      const outcome = state.outcomes[id]
+      return outcome?.status === 'recorded' ? outcome.takes : null
+    }
+    return analyzeVoiceTest({
+      glideFrames: [...(recordedFrames('low-glide')?.flat() ?? []), ...(recordedFrames('high-glide')?.flat() ?? [])],
+      sustainTakes: recordedFrames('sustain'),
+    })
+  }, [state.phase, state.outcomes])
+
+  useEffect(() => {
+    if (result) console.info('[voice-test] result', result)
+  }, [result])
 
   // Run one take through its timed stages (rest -> listen -> countdown -> sing); record only while singing.
   useEffect(() => {
@@ -149,7 +173,11 @@ export function VoiceTestPage() {
             </li>
           ))}
         </ul>
-        <Link to="/result" className={`${primaryButton} mt-auto`}>
+        <Link
+          to="/result"
+          state={result ? ({ result } satisfies ResultLocationState) : undefined}
+          className={`${primaryButton} mt-auto`}
+        >
           {t.viewResult}
         </Link>
       </div>
