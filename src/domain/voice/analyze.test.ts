@@ -6,6 +6,7 @@ import {
   analyzeSustainedNote,
   computeVocalRange,
   frameIntervalMs,
+  referenceNotesMidi,
   voicedDurationMs,
   voicedPitchesMidi,
   type VoiceFrame,
@@ -36,6 +37,24 @@ function seededRandom(seed: number): () => number {
 function uniformRange(lowMidi: number, highMidi: number, count: number): number[] {
   return Array.from({ length: count }, (_, i) => lowMidi + ((highMidi - lowMidi) * i) / (count - 1))
 }
+
+describe('referenceNotesMidi', () => {
+  it('takes the semitones at 1/4, 1/2 and 3/4 of the range', () => {
+    // E2..C4 (40..64): 46 (A#2), 52 (E3), 58 (A#3)
+    expect(referenceNotesMidi({ lowMidi: 40, highMidi: 64 })).toEqual([46, 52, 58])
+  })
+  it('rounds to the nearest semitone', () => {
+    // span 29: 47.25 -> 47, 54.5 -> 55, 61.75 -> 62
+    expect(referenceNotesMidi({ lowMidi: 40, highMidi: 69 })).toEqual([47, 55, 62])
+  })
+  it('stays inside the range, even a very narrow one', () => {
+    expect(referenceNotesMidi({ lowMidi: 57, highMidi: 57 })).toEqual([57, 57, 57])
+    for (const note of referenceNotesMidi({ lowMidi: 50, highMidi: 52 })) {
+      expect(note).toBeGreaterThanOrEqual(50)
+      expect(note).toBeLessThanOrEqual(52)
+    }
+  })
+})
 
 describe('frameIntervalMs / voicedDurationMs', () => {
   it('uses the typical gap between frames', () => {

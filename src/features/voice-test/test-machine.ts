@@ -16,6 +16,8 @@ export interface SegmentSpec {
   countdownMs: number
   /** Singing time; only these frames are recorded. */
   takeDurationMs: number
+  /** Glides cannot be skipped: without them there is no range (GU, 2026-12-17). */
+  skippable: boolean
 }
 
 /**
@@ -24,9 +26,17 @@ export interface SegmentSpec {
  * tone 1 s -> countdown 3-2-1 -> sing 3 s -> rest 2 s -> next note.
  */
 export const SEGMENTS: readonly SegmentSpec[] = [
-  { id: 'low-glide', takeCount: 1, restMs: 0, listenMs: 0, countdownMs: 0, takeDurationMs: 10_000 },
-  { id: 'high-glide', takeCount: 1, restMs: 0, listenMs: 0, countdownMs: 0, takeDurationMs: 10_000 },
-  { id: 'sustain', takeCount: 3, restMs: 2_000, listenMs: 1_000, countdownMs: 3_000, takeDurationMs: 3_000 },
+  { id: 'low-glide', takeCount: 1, restMs: 0, listenMs: 0, countdownMs: 0, takeDurationMs: 10_000, skippable: false },
+  { id: 'high-glide', takeCount: 1, restMs: 0, listenMs: 0, countdownMs: 0, takeDurationMs: 10_000, skippable: false },
+  {
+    id: 'sustain',
+    takeCount: 3,
+    restMs: 2_000,
+    listenMs: 1_000,
+    countdownMs: 3_000,
+    takeDurationMs: 3_000,
+    skippable: true,
+  },
 ]
 
 export type TakeStage = 'rest' | 'listen' | 'countdown' | 'sing'
@@ -65,6 +75,8 @@ export type TestAction =
   | { type: 'next' }
   | { type: 'retry' }
   | { type: 'skip' }
+  /** Go back to an earlier segment's intro and record it again (e.g. "重来①" from the sustain intro). */
+  | { type: 'redo'; segmentIndex: number }
 
 export const INITIAL_TEST_STATE: TestState = {
   segmentIndex: 0,
@@ -78,9 +90,13 @@ export function currentSegment(state: TestState): SegmentSpec {
   return SEGMENTS[Math.min(state.segmentIndex, SEGMENTS.length - 1)]
 }
 
-/** Move to the next segment's intro, or finish after the last one. */
+/**
+ * Move to the next segment that has no outcome yet (so redoing ① does not force redoing ②),
+ * or finish when every segment has one.
+ */
 function advance(state: TestState, outcomes: TestState['outcomes']): TestState {
-  const segmentIndex = state.segmentIndex + 1
+  let segmentIndex = state.segmentIndex + 1
+  while (segmentIndex < SEGMENTS.length && outcomes[SEGMENTS[segmentIndex].id]) segmentIndex++
   return {
     segmentIndex,
     phase: segmentIndex >= SEGMENTS.length ? 'finished' : 'intro',
@@ -123,7 +139,16 @@ export function testReducer(state: TestState, action: TestAction): TestState {
     }
 
     case 'skip':
-      if (state.phase !== 'intro') return state
+      if (state.phase !== 'intro' || !segment.skippable) return state
       return advance(state, { ...state.outcomes, [segment.id]: { status: 'skipped' } })
+
+    case 'redo': {
+      const target = SEGMENTS[action.segmentIndex]
+      if (!target || action.segmentIndex > state.segmentIndex) return state
+      if (state.phase !== 'intro' && state.phase !== 'review') return state
+      const outcomes = { ...state.outcomes }
+      delete outcomes[target.id]
+      return { segmentIndex: action.segmentIndex, phase: 'intro', takeIndex: 0, takes: [], outcomes }
+    }
   }
 }

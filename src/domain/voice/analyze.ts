@@ -60,6 +60,18 @@ export interface SustainedNoteStats {
   isStable: boolean
 }
 
+/** Positions inside the usable range where the 3 sustained-note references sit (SPEC-02 §3). */
+export const REFERENCE_POSITIONS = [0.25, 0.5, 0.75] as const
+
+/**
+ * Reference notes for the sustained-note segment: the semitones at 1/4, 1/2 and 3/4 of the
+ * usable range (rounded to the nearest semitone), low to high.
+ */
+export function referenceNotesMidi(range: { lowMidi: number; highMidi: number }): number[] {
+  const spanMidi = range.highMidi - range.lowMidi
+  return REFERENCE_POSITIONS.map((position) => Math.round(range.lowMidi + spanMidi * position))
+}
+
 /**
  * Typical time between frames: median of the positive gaps between consecutive frames.
  * 0 when there are fewer than two frames.

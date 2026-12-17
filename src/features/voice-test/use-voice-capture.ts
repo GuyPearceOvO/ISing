@@ -3,12 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MicError, startMic, type MicErrorKind, type MicSession } from '../../audio/mic'
 import { createPitchDetector } from '../../audio/pitch-detector'
+import { playReferenceTone } from '../../audio/reference-tone'
 import { isVoicedFrame } from '../../domain/music/frame'
 import { hzToMidi } from '../../domain/music/pitch'
 import type { VoiceFrame } from '../../domain/voice/analyze'
 import { HISTORY_WINDOW_MS, type HistoryPoint } from '../pitch-probe/use-pitch-probe'
 
 export type FrameSink = (frame: VoiceFrame) => void
+
+/**
+ * Detection stays paused this long after a reference tone ends, so the tone's tail and room echo
+ * are not taken for the user's voice.
+ */
+const TONE_TAIL_MS = 150
 
 export function useVoiceCapture() {
   const [micOn, setMicOn] = useState(false)
@@ -18,6 +25,8 @@ export function useVoiceCapture() {
   const sinkRef = useRef<FrameSink | null>(null)
   const historyRef = useRef<HistoryPoint[]>([])
   const generationRef = useRef(0)
+  /** Detection is paused until this time (performance.now clock) while a reference tone plays. */
+  const pausedUntilMsRef = useRef(0)
 
   const stop = useCallback(async () => {
     generationRef.current++
@@ -65,12 +74,16 @@ export function useVoiceCapture() {
 
     const tick = (nowMs: number) => {
       if (sessionRef.current !== session) return
-      analyser.getFloatTimeDomainData(samples)
-      const frame: VoiceFrame = { tMs: nowMs, ...detector.detect(samples, sampleRateHz) }
-      sinkRef.current?.(frame)
-
       const history = historyRef.current
-      history.push({ tMs: nowMs, pitchMidi: isVoicedFrame(frame) ? hzToMidi(frame.freqHz) : null })
+      if (performance.now() < pausedUntilMsRef.current) {
+        // Reference tone playing: no detection, no frames, a gap in the curve.
+        history.push({ tMs: nowMs, pitchMidi: null })
+      } else {
+        analyser.getFloatTimeDomainData(samples)
+        const frame: VoiceFrame = { tMs: nowMs, ...detector.detect(samples, sampleRateHz) }
+        sinkRef.current?.(frame)
+        history.push({ tMs: nowMs, pitchMidi: isVoicedFrame(frame) ? hzToMidi(frame.freqHz) : null })
+      }
       const cutoffMs = nowMs - HISTORY_WINDOW_MS - 1000
       let dropCount = 0
       while (dropCount < history.length && history[dropCount].tMs < cutoffMs) dropCount++
@@ -83,6 +96,21 @@ export function useVoiceCapture() {
     return true
   }, [stop])
 
+  /**
+   * Play a reference tone through the mic session's AudioContext and pause detection meanwhile.
+   * Returns a function that stops the tone early (and resumes detection).
+   */
+  const playTone = useCallback((freqHz: number, durationMs: number): (() => void) => {
+    const session = sessionRef.current
+    if (!session) return () => {}
+    pausedUntilMsRef.current = performance.now() + durationMs + TONE_TAIL_MS
+    const tone = playReferenceTone(session.audioContext, freqHz, durationMs)
+    return () => {
+      tone.stop()
+      pausedUntilMsRef.current = 0
+    }
+  }, [])
+
   /** Route frames to `sink` (or stop routing with null). */
   const setSink = useCallback((sink: FrameSink | null) => {
     sinkRef.current = sink
@@ -94,5 +122,5 @@ export function useVoiceCapture() {
 
   useEffect(() => () => void stop(), [stop])
 
-  return { micOn, errorKind, historyRef, ensureStarted, stop, setSink, clearHistory }
+  return { micOn, errorKind, historyRef, ensureStarted, stop, setSink, clearHistory, playTone }
 }

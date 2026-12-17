@@ -16,20 +16,23 @@ export const zhCN = {
     progress: (current: number, total: number) => `第 ${current}/${total} 段`,
     segments: {
       'low-glide': {
-        title: '低音滑音（10 秒）',
+        title: '① 低音滑音（10 秒）',
         instruction: '从一个舒服的声音开始，慢慢往低滑，滑到不能再低为止。',
       },
       'high-glide': {
-        title: '高音滑音（10 秒）',
+        title: '② 高音滑音（10 秒）',
         instruction: '从一个舒服的声音开始，慢慢往高滑。可以用假声，不要喊，觉得不舒服就停。',
       },
       sustain: {
-        title: '3 个长音（每个唱 3 秒）',
+        title: '③ 3 个长音（每个唱 3 秒）',
         instruction: '每个音先听 1 秒参考音，倒数 3、2、1 后跟着唱住 3 秒，然后休息 2 秒换口气。一共 3 个音。',
       },
     },
     startSegment: '开始这段',
     skip: '跳过这段',
+    sustainBlocked: '需要先完成上面的滑音测试',
+    redoLowGlide: '重来①',
+    redoHighGlide: '重来②',
     retry: '重来这段',
     next: '下一段',
     finish: '完成',

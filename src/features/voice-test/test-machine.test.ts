@@ -81,20 +81,50 @@ describe('testReducer', () => {
     expect(state).toMatchObject({ segmentIndex: 2, phase: 'intro', takeIndex: 0, takes: [] })
   })
 
-  it('skip marks the segment and moves on; skipping all finishes', () => {
-    const state = run([{ type: 'skip' }, { type: 'skip' }, { type: 'skip' }])
+  it('glides cannot be skipped', () => {
+    expect(testReducer(INITIAL_TEST_STATE, { type: 'skip' })).toBe(INITIAL_TEST_STATE)
+    const atHighGlide: TestState = { ...INITIAL_TEST_STATE, segmentIndex: 1 }
+    expect(testReducer(atHighGlide, { type: 'skip' })).toBe(atHighGlide)
+  })
+
+  it('the sustain segment can be skipped, which finishes the test', () => {
+    const atSustain: TestState = { ...INITIAL_TEST_STATE, segmentIndex: 2 }
+    const state = testReducer(atSustain, { type: 'skip' })
     expect(state.phase).toBe('finished')
-    expect(state.outcomes).toEqual({
-      'low-glide': { status: 'skipped' },
-      'high-glide': { status: 'skipped' },
-      sustain: { status: 'skipped' },
-    })
+    expect(state.outcomes.sustain).toEqual({ status: 'skipped' })
+  })
+
+  it('redo from the sustain intro goes back to ①, then "next" returns to ③ without redoing ②', () => {
+    const atSustain = run([
+      { type: 'start' },
+      { type: 'take-done', frames: frames(5) },
+      { type: 'next' },
+      { type: 'start' },
+      { type: 'take-done', frames: frames(600) },
+      { type: 'next' },
+    ])
+    expect(atSustain).toMatchObject({ segmentIndex: 2, phase: 'intro' })
+
+    const backAtLow = testReducer(atSustain, { type: 'redo', segmentIndex: 0 })
+    expect(backAtLow).toMatchObject({ segmentIndex: 0, phase: 'intro' })
+    expect(backAtLow.outcomes['low-glide']).toBeUndefined()
+    expect(backAtLow.outcomes['high-glide']).toMatchObject({ status: 'recorded' })
+
+    const again = run([{ type: 'start' }, { type: 'take-done', frames: frames(600) }, { type: 'next' }], backAtLow)
+    expect(again).toMatchObject({ segmentIndex: 2, phase: 'intro' })
+  })
+
+  it('redo only goes backwards and only from intro or review', () => {
+    expect(testReducer(INITIAL_TEST_STATE, { type: 'redo', segmentIndex: 2 })).toBe(INITIAL_TEST_STATE)
+    const recording = testReducer(INITIAL_TEST_STATE, { type: 'start' })
+    expect(testReducer(recording, { type: 'redo', segmentIndex: 0 })).toBe(recording)
   })
 
   it('ignores actions that do not fit the current phase', () => {
     expect(testReducer(INITIAL_TEST_STATE, { type: 'next' })).toBe(INITIAL_TEST_STATE)
     expect(testReducer(INITIAL_TEST_STATE, { type: 'take-done', frames: frames(1) })).toBe(INITIAL_TEST_STATE)
-    const recording = testReducer(INITIAL_TEST_STATE, { type: 'start' })
+    const atSustain: TestState = { ...INITIAL_TEST_STATE, segmentIndex: 2 }
+    const recording = testReducer(atSustain, { type: 'start' })
     expect(testReducer(recording, { type: 'skip' })).toBe(recording)
     expect(testReducer(recording, { type: 'start' })).toBe(recording)
   })

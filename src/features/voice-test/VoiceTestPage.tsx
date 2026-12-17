@@ -1,9 +1,10 @@
 // /test: guided 3-segment voice test. Step 3 only collects frames per segment (no analysis yet).
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import { Link } from 'react-router'
 import { PitchGraph } from '../../components/PitchGraph'
 import { isVoicedFrame } from '../../domain/music/frame'
-import type { VoiceFrame } from '../../domain/voice/analyze'
+import { midiToHz } from '../../domain/music/pitch'
+import { computeVocalRange, referenceNotesMidi, type VoiceFrame } from '../../domain/voice/analyze'
 import { zhCN } from '../../lib/i18n/zh-CN'
 import {
   INITIAL_TEST_STATE,
@@ -18,7 +19,7 @@ import { useVoiceCapture } from './use-voice-capture'
 const t = zhCN.voiceTest
 
 const primaryButton =
-  'flex min-h-14 w-full items-center justify-center rounded-full bg-primary text-lg font-semibold text-on-primary shadow-lg shadow-primary/30 active:brightness-95 disabled:opacity-60'
+  'flex min-h-14 w-full items-center justify-center rounded-full bg-primary text-lg font-semibold text-on-primary shadow-lg shadow-primary/30 active:brightness-95 disabled:bg-line disabled:text-muted disabled:shadow-none'
 const secondaryButton =
   'flex min-h-12 w-full items-center justify-center rounded-full border-2 border-primary font-semibold text-primary-text active:bg-primary/10'
 const textButton = 'flex min-h-11 w-full items-center justify-center text-muted'
@@ -26,7 +27,7 @@ const textButton = 'flex min-h-11 w-full items-center justify-center text-muted'
 export function VoiceTestPage() {
   const [state, dispatch] = useReducer(testReducer, INITIAL_TEST_STATE)
   const capture = useVoiceCapture()
-  const { setSink, clearHistory, stop } = capture
+  const { setSink, clearHistory, stop, playTone } = capture
   const [starting, setStarting] = useState(false)
   const [remainingMs, setRemainingMs] = useState(0)
   // Bumped on every "start" so a retried segment gets fresh take keys.
@@ -38,6 +39,18 @@ export function VoiceTestPage() {
   const recording = state.phase === 'recording'
   const takeKey = `${runId}:${state.segmentIndex}:${state.takeIndex}`
   const stage: TakeStage | null = recording && stageInfo?.key === takeKey ? stageInfo.stage : null
+
+  // Usable range from the two glides decides the sustained notes' reference tones.
+  // No range -> the sustain segment cannot start (GU, 2026-12-17).
+  const referenceNotes = useMemo(() => {
+    const glideFrames = (['low-glide', 'high-glide'] as const).flatMap((id) => {
+      const outcome = state.outcomes[id]
+      return outcome?.status === 'recorded' ? outcome.takes.flat() : []
+    })
+    const range = computeVocalRange(glideFrames)
+    return range.ok ? referenceNotesMidi(range) : null
+  }, [state.outcomes])
+  const sustainBlocked = segment.id === 'sustain' && referenceNotes === null
 
   // Run one take through its timed stages (rest -> listen -> countdown -> sing); record only while singing.
   useEffect(() => {
@@ -51,6 +64,8 @@ export function VoiceTestPage() {
     const timeouts: number[] = []
     const intervalId = window.setInterval(() => setRemainingMs(Math.max(0, stageEndAtMs - performance.now())), 100)
     const buffer: VoiceFrame[] = []
+    let stopTone: (() => void) | null = null
+    const referenceMidi = referenceNotes?.[state.takeIndex]
 
     const runStage = (index: number) => {
       if (cancelled) return
@@ -63,6 +78,9 @@ export function VoiceTestPage() {
         setSink((frame) => buffer.push(frame))
       } else {
         setSink(null)
+      }
+      if (current === 'listen' && referenceMidi !== undefined) {
+        stopTone = playTone(midiToHz(referenceMidi), durationMs)
       }
       timeouts.push(
         window.setTimeout(() => {
@@ -87,10 +105,11 @@ export function VoiceTestPage() {
     return () => {
       cancelled = true
       setSink(null)
+      stopTone?.()
       window.clearInterval(intervalId)
       for (const id of timeouts) window.clearTimeout(id)
     }
-  }, [state.phase, state.segmentIndex, state.takeIndex, runId, setSink, clearHistory])
+  }, [state.phase, state.segmentIndex, state.takeIndex, runId, referenceNotes, setSink, clearHistory, playTone])
 
   // Log each finished segment's total frame count (SPEC-02 step 3 verification).
   useEffect(() => {
@@ -176,14 +195,34 @@ export function VoiceTestPage() {
       </section>
 
       <div className="mt-auto flex flex-col gap-2">
-        {state.phase === 'intro' && (
+        {state.phase === 'intro' && sustainBlocked && (
+          <>
+            <p role="status" className="rounded-2xl border border-warn/50 bg-warn/10 p-4 text-sm" data-testid="sustain-blocked">
+              {t.sustainBlocked}
+            </p>
+            <button type="button" className={primaryButton} disabled>
+              {t.startSegment}
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className={secondaryButton} onClick={() => dispatch({ type: 'redo', segmentIndex: 0 })}>
+                {t.redoLowGlide}
+              </button>
+              <button type="button" className={secondaryButton} onClick={() => dispatch({ type: 'redo', segmentIndex: 1 })}>
+                {t.redoHighGlide}
+              </button>
+            </div>
+          </>
+        )}
+        {state.phase === 'intro' && !sustainBlocked && (
           <>
             <button type="button" className={primaryButton} disabled={starting} onClick={() => void onStart()}>
               {starting ? zhCN.starting : t.startSegment}
             </button>
-            <button type="button" className={textButton} onClick={() => dispatch({ type: 'skip' })}>
-              {t.skip}
-            </button>
+            {segment.skippable && (
+              <button type="button" className={textButton} onClick={() => dispatch({ type: 'skip' })}>
+                {t.skip}
+              </button>
+            )}
           </>
         )}
         {state.phase === 'recording' && (
