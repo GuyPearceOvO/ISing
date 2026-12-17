@@ -70,6 +70,8 @@ export const zhCN = {
   rangeEmpty: '还没有有效的声音，唱一段滑音试试',
   reset: '重置',
   debugTitle: '调试信息',
+  toneTesterTitle: '参考音试听',
+  toneTesterHint: '声音测试第③段用的参考音。先点下面的「开始」打开麦克风再试听，更接近测试时的情况。',
   debugSampleRate: '采样率',
   debugFrameLength: '帧长',
   debugFps: '每秒处理帧数',

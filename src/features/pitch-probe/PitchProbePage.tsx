@@ -2,6 +2,7 @@
 import { PitchGraph } from '../../components/PitchGraph'
 import { midiToHz, midiToNoteName } from '../../domain/music/pitch'
 import { zhCN as t } from '../../lib/i18n/zh-CN'
+import { ReferenceToneTester } from './ReferenceToneTester'
 import { usePitchProbe, type LiveReading } from './use-pitch-probe'
 
 /** Within this many cents we call it "in tune" (display only). */
@@ -107,6 +108,8 @@ export function PitchProbePage() {
           <p className="mt-1 text-sm text-muted">{t.rangeEmpty}</p>
         )}
       </section>
+
+      <ReferenceToneTester />
 
       <details className="text-xs text-muted">
         <summary className="cursor-pointer py-2">{t.debugTitle}</summary>
