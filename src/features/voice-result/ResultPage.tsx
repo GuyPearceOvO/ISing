@@ -1,5 +1,5 @@
 // /result: usable range and comfort zone on a piano strip, numbers, and sustained-note stability.
-// Step 5 receives the result through router state; step 6 adds localStorage.
+// Reads the latest result from localStorage; router state is the fallback when storage is unavailable.
 import { Link, useLocation } from 'react-router'
 import { PageShell } from '../../app/PageShell'
 import { PianoRange } from '../../components/PianoRange'
@@ -11,6 +11,7 @@ import {
   type VoiceTestResult,
 } from '../../domain/voice/analyze'
 import { zhCN } from '../../lib/i18n/zh-CN'
+import { loadLatestResult } from './result-storage'
 
 const t = zhCN.result
 
@@ -29,7 +30,8 @@ function isResultState(value: unknown): value is ResultLocationState {
 
 export function ResultPage() {
   const location = useLocation()
-  const result = isResultState(location.state) ? location.state.result : null
+  const stored = loadLatestResult()
+  const result = stored?.result ?? (isResultState(location.state) ? location.state.result : null)
 
   if (!result) {
     return (
@@ -43,7 +45,7 @@ export function ResultPage() {
   }
 
   return (
-    <PageShell title={zhCN.resultTitle}>
+    <PageShell title={zhCN.resultTitle} subtitle={stored ? t.testedAt(new Date(stored.testedAt)) : undefined}>
       {result.range.ok ? <RangeCard result={result} /> : <p className={card}>{t.rangeInsufficient}</p>}
       {result.notes.length > 0 && <NotesCard notes={result.notes} />}
       <Link to="/test" className={`${primaryButton} mt-auto`}>

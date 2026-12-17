@@ -6,6 +6,9 @@ export const zhCN = {
   homeTitle: 'ISing',
   homeSubtitle: '先花 60 秒测一下你的音域',
   homeStartTest: '开始声音测试',
+  homeLatestTitle: '上次测试结果',
+  homeViewResult: '查看详细结果',
+  homeRetest: '重新测试',
   testTitle: '声音测试',
   resultTitle: '测试结果',
 
@@ -51,6 +54,8 @@ export const zhCN = {
   // Voice test result (SPEC-02)
   result: {
     noResult: '还没有测试结果。',
+    testedAt: (date: Date) =>
+      `测试时间：${new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date)}`,
     startTest: '开始声音测试',
     retest: '重新测试',
     rangeInsufficient: '这次没有测到足够的声音（两段滑音加起来至少要唱 1 秒），请再测一次。',

@@ -13,6 +13,7 @@ import {
 } from '../../domain/voice/analyze'
 import { zhCN } from '../../lib/i18n/zh-CN'
 import type { ResultLocationState } from '../voice-result/ResultPage'
+import { saveLatestResult } from '../voice-result/result-storage'
 import {
   INITIAL_TEST_STATE,
   SEGMENTS,
@@ -72,8 +73,11 @@ export function VoiceTestPage() {
     })
   }, [state.phase, state.outcomes])
 
+  // Persist as the latest result as soon as the test is finished (SPEC-02 step 6).
   useEffect(() => {
-    if (result) console.info('[voice-test] result', result)
+    if (!result) return
+    console.info('[voice-test] result', result)
+    if (!saveLatestResult(result)) console.warn('[voice-test] result could not be saved (storage unavailable)')
   }, [result])
 
   // Run one take through its timed stages (rest -> listen -> countdown -> sing); record only while singing.
