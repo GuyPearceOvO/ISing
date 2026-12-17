@@ -1,5 +1,6 @@
 // UI copy (zh-CN). SPEC-01 ships Chinese only; keys are kept flat so ja can be added later.
 import type { MicErrorKind } from '../../audio/mic'
+import type { VoiceAnimal } from '../../domain/voice/animal'
 
 export const zhCN = {
   // App shell / routes (SPEC-02)
@@ -88,6 +89,20 @@ export const zhCN = {
     noteInsufficient: '数据不足，请再唱一次',
     noteDetails: (stdCents: number, offsetCents: number) =>
       `波动 ${stdCents} cents · 平均${offsetCents > 0 ? '偏高' : offsetCents < 0 ? '偏低' : '偏离'} ${Math.abs(offsetCents)} cents`,
+  },
+
+  // Voice animal (SPEC-03). ja names for later: クジラ / クマ / シカ / ネコ / イルカ / ヒバリ.
+  animal: {
+    title: (name: string) => `你的声音小动物：${name}`,
+    note: '按你最舒服的音高分的趣味标签，不是专业声部。',
+    animals: {
+      whale: { emoji: '🐋', name: '鲸鱼', description: '低沉、有共鸣' },
+      bear: { emoji: '🐻', name: '熊', description: '厚实、温暖' },
+      deer: { emoji: '🦌', name: '鹿', description: '柔和、稳' },
+      cat: { emoji: '🐱', name: '猫', description: '灵活、亲切' },
+      dolphin: { emoji: '🐬', name: '海豚', description: '明亮、轻快' },
+      lark: { emoji: '🐦', name: '云雀', description: '清亮、高飞' },
+    } satisfies Record<VoiceAnimal, { emoji: string; name: string; description: string }>,
   },
 
   // Pitch probe (SPEC-01, now at /debug)

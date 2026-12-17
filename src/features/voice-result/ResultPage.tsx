@@ -10,6 +10,7 @@ import {
   type SustainedNoteResult,
   type VoiceTestResult,
 } from '../../domain/voice/analyze'
+import { voiceAnimal } from '../../domain/voice/animal'
 import { zhCN } from '../../lib/i18n/zh-CN'
 import { loadLatestResult } from './result-storage'
 
@@ -46,6 +47,7 @@ export function ResultPage() {
 
   return (
     <PageShell title={zhCN.resultTitle} subtitle={stored ? t.testedAt(new Date(stored.testedAt)) : undefined}>
+      <AnimalCard result={result} />
       {result.comfort && (
         <p className="text-lg leading-relaxed" data-testid="result-summary">
           {t.summary(midiToNoteName(result.comfort.lowMidi), midiToNoteName(result.comfort.highMidi))}
@@ -57,6 +59,24 @@ export function ResultPage() {
         {t.retest}
       </Link>
     </PageShell>
+  )
+}
+
+function AnimalCard({ result }: { result: VoiceTestResult }) {
+  const animal = voiceAnimal(result.comfort)
+  if (!animal) return null
+  const { emoji, name, description } = zhCN.animal.animals[animal]
+  return (
+    <section className={`${card} flex items-center gap-4`} data-testid="voice-animal" data-animal={animal}>
+      <span className="text-6xl leading-none" aria-hidden="true">
+        {emoji}
+      </span>
+      <div className="flex flex-col">
+        <h2 className="text-xl font-semibold">{zhCN.animal.title(name)}</h2>
+        <p className="text-lg">{description}</p>
+        <p className="mt-1 text-xs text-muted">{zhCN.animal.note}</p>
+      </div>
+    </section>
   )
 }
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { PianoRange } from '../components/PianoRange'
 import { midiToNoteName } from '../domain/music/pitch'
+import { voiceAnimal } from '../domain/voice/animal'
 import { loadLatestResult, type StoredResult } from '../features/voice-result/result-storage'
 import { zhCN as t } from '../lib/i18n/zh-CN'
 import { PageShell } from './PageShell'
@@ -23,10 +24,20 @@ export function HomePage() {
 
 function LatestResultCard({ stored }: { stored: StoredResult }) {
   const { range, comfort } = stored.result
+  const animal = voiceAnimal(comfort)
+  const animalCopy = animal ? t.animal.animals[animal] : null
   return (
     <section className="rounded-2xl border border-line bg-white/60 p-4 dark:bg-white/5" data-testid="latest-result">
       <h2 className="text-sm font-medium text-muted">{t.homeLatestTitle}</h2>
       <p className="text-xs text-muted">{t.result.testedAt(new Date(stored.testedAt))}</p>
+      {animalCopy && (
+        <p className="mt-3 flex items-center gap-2 text-lg font-semibold" data-testid="home-voice-animal">
+          <span className="text-3xl leading-none" aria-hidden="true">
+            {animalCopy.emoji}
+          </span>
+          {t.animal.title(animalCopy.name)}
+        </p>
+      )}
       {range.ok ? (
         <>
           <div className="mt-3">
