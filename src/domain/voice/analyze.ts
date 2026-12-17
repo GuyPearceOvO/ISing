@@ -176,26 +176,42 @@ export interface ComfortZone {
  * Comfort zone: the span of the stable notes' reference notes (GU chose option C: reference, not the
  * sung pitch), widened by COMFORT_MARGIN_SEMITONES each side and clamped to the usable range.
  * Without any stable note: the middle half of the usable range by position (option B), rounded.
+ *
+ * Stable notes locate the zone but never make it narrower than the fallback: with fewer stable
+ * notes we know less, so the zone must not shrink below the "no information" estimate
+ * (GU, 2026-12-17: one stable note gave 4 semitones vs ~16 for the fallback). A too-narrow zone
+ * is widened evenly around its centre, shifted back inside the usable range when it hits an edge.
  */
 export function comfortZone(
   range: { lowMidi: number; highMidi: number },
   notes: readonly SustainedNoteResult[],
 ): ComfortZone {
   const stableRefsMidi = notes.filter((n) => n.stats.ok && n.stats.isStable).map((n) => n.referenceMidi)
+  const spanMidi = range.highMidi - range.lowMidi
+  const [lowPosition, highPosition] = COMFORT_FALLBACK_POSITIONS
+  const fallbackLowMidi = Math.round(range.lowMidi + spanMidi * lowPosition)
+  const fallbackHighMidi = Math.round(range.lowMidi + spanMidi * highPosition)
   if (stableRefsMidi.length === 0) {
-    const spanMidi = range.highMidi - range.lowMidi
-    const [lowPosition, highPosition] = COMFORT_FALLBACK_POSITIONS
-    return {
-      lowMidi: Math.round(range.lowMidi + spanMidi * lowPosition),
-      highMidi: Math.round(range.lowMidi + spanMidi * highPosition),
-      source: 'range-fallback',
+    return { lowMidi: fallbackLowMidi, highMidi: fallbackHighMidi, source: 'range-fallback' }
+  }
+
+  let lowMidi = Math.max(range.lowMidi, Math.min(...stableRefsMidi) - COMFORT_MARGIN_SEMITONES)
+  let highMidi = Math.min(range.highMidi, Math.max(...stableRefsMidi) + COMFORT_MARGIN_SEMITONES)
+  const missingSemitones = fallbackHighMidi - fallbackLowMidi - (highMidi - lowMidi)
+  if (missingSemitones > 0) {
+    const addLow = Math.floor(missingSemitones / 2)
+    lowMidi -= addLow
+    highMidi += missingSemitones - addLow
+    if (lowMidi < range.lowMidi) {
+      highMidi += range.lowMidi - lowMidi
+      lowMidi = range.lowMidi
+    }
+    if (highMidi > range.highMidi) {
+      lowMidi = Math.max(range.lowMidi, lowMidi - (highMidi - range.highMidi))
+      highMidi = range.highMidi
     }
   }
-  return {
-    lowMidi: Math.max(range.lowMidi, Math.min(...stableRefsMidi) - COMFORT_MARGIN_SEMITONES),
-    highMidi: Math.min(range.highMidi, Math.max(...stableRefsMidi) + COMFORT_MARGIN_SEMITONES),
-    source: 'sustain',
-  }
+  return { lowMidi, highMidi, source: 'sustain' }
 }
 
 export interface VoiceTestInput {

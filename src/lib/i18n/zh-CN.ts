@@ -67,12 +67,11 @@ export const zhCN = {
     retest: '重新测试',
     rangeInsufficient: '这次没有测到足够的声音（两段滑音加起来至少要唱 1 秒），请再测一次。',
     rangeLine: (low: string, high: string) => `最低 ${low} / 最高 ${high}`,
-    comfortLine: (low: string, high: string, span: string) => `舒适 ${low}–${high}（约 ${span}）`,
+    comfortLine: (low: string, high: string, span: string) => `舒适 ${low}–${high}（${span}）`,
+    // Counts piano keys including both ends, so A3–C#4 reads "5 个键", matching the strip below.
     span: (semitones: number) => {
-      const octaves = Math.floor(semitones / 12)
-      const rest = semitones % 12
-      if (octaves === 0) return `${rest} 个半音`
-      return rest === 0 ? `${octaves} 个八度` : `${octaves} 个八度 + ${rest} 个半音`
+      const keys = semitones + 1
+      return semitones >= 12 ? `钢琴上共 ${keys} 个键，${Math.floor(semitones / 12)} 个八度以上` : `钢琴上共 ${keys} 个键`
     },
     // Fixed template, not AI-generated (SPEC-02 P1).
     summary: (low: string, high: string) => `你的舒适音区大约在 ${low}–${high}。下一步我们会按这个范围给你挑歌和调。`,

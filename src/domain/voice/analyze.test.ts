@@ -248,12 +248,55 @@ describe('comfortZone', () => {
   })
 
   it('uses only the stable notes', () => {
+    // A wide range keeps the fallback width (0.5 * 12 = 6) below the stable span (4 + 2 + 2 = 8).
+    const wideOk = { lowMidi: 50, highMidi: 62 }
+    const notes = [
+      { referenceMidi: 52, stats: unstable },
+      { referenceMidi: 54, stats: stable },
+      { referenceMidi: 58, stats: stable },
+      { referenceMidi: 60, stats: { ok: false as const, reason: 'insufficient-data' as const } },
+    ]
+    expect(comfortZone(wideOk, notes)).toEqual({ lowMidi: 52, highMidi: 60, source: 'sustain' })
+  })
+
+  it('is never narrower than the fallback: widens evenly around the stable notes', () => {
+    // Fallback 46..58 = 12 semitones. Stable 53 -> 51..55 (4), widened by 4 + 4 -> 47..59.
     const notes = [
       { referenceMidi: 46, stats: unstable },
-      { referenceMidi: 52, stats: stable },
-      { referenceMidi: 58, stats: { ok: false as const, reason: 'insufficient-data' as const } },
+      { referenceMidi: 53, stats: stable },
     ]
-    expect(comfortZone(range, notes)).toEqual({ lowMidi: 50, highMidi: 54, source: 'sustain' })
+    expect(comfortZone(range, notes)).toEqual({ lowMidi: 47, highMidi: 59, source: 'sustain' })
+  })
+
+  it('odd missing width goes to the high side', () => {
+    // Range 40..65 -> fallback round(46.25)=46 .. round(58.75)=59 = 13. Stable 52 -> 50..54, missing 9 -> -4 / +5.
+    const notes = [{ referenceMidi: 52, stats: stable }]
+    expect(comfortZone({ lowMidi: 40, highMidi: 65 }, notes)).toEqual({ lowMidi: 46, highMidi: 59, source: 'sustain' })
+  })
+
+  it('shifts a widened zone back inside the usable range', () => {
+    // Fallback 46..58 = 12. Stable 41 -> 40..43 (clamped, 3), missing 9 -> 36..48, shifted up to 40..52.
+    expect(comfortZone(range, [{ referenceMidi: 41, stats: stable }])).toEqual({
+      lowMidi: 40,
+      highMidi: 52,
+      source: 'sustain',
+    })
+    // Same at the top: stable 63 -> 61..64 (3), missing 9 -> 57..69, shifted down to 52..64.
+    expect(comfortZone(range, [{ referenceMidi: 63, stats: stable }])).toEqual({
+      lowMidi: 52,
+      highMidi: 64,
+      source: 'sustain',
+    })
+  })
+
+  it('GU\'s phone test: range D#3..C6, only B3 stable', () => {
+    // Fallback round(59.25)=59 .. round(75.75)=76 = 17. B3 (59) -> 57..61, missing 13 -> 51..68 (D#3..G#4).
+    const notes = [
+      { referenceMidi: 59, stats: stable },
+      { referenceMidi: 68, stats: unstable },
+      { referenceMidi: 76, stats: unstable },
+    ]
+    expect(comfortZone({ lowMidi: 51, highMidi: 84 }, notes)).toEqual({ lowMidi: 51, highMidi: 68, source: 'sustain' })
   })
 
   it('never goes outside the usable range', () => {
