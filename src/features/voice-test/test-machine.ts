@@ -1,0 +1,108 @@
+// Voice test flow as a pure reducer: intro -> recording -> review -> next segment ... -> finished.
+// Timing (countdowns, mic frames) lives in the page; this file only decides what comes next.
+import type { VoiceFrame } from '../../domain/voice/analyze'
+
+export type SegmentId = 'low-glide' | 'high-glide' | 'sustain'
+
+export interface SegmentSpec {
+  id: SegmentId
+  /** Number of takes recorded back to back after one "start" press (sustain: one take per note). */
+  takeCount: number
+  /** Length of each take. */
+  takeDurationMs: number
+  /** Pause before each take (sustain: the reference tone plays here from step 4 on). */
+  prepareMs: number
+}
+
+/** SPEC-02 §3: low glide 10 s, high glide 10 s, 3 sustained notes of 5 s. */
+export const SEGMENTS: readonly SegmentSpec[] = [
+  { id: 'low-glide', takeCount: 1, takeDurationMs: 10_000, prepareMs: 0 },
+  { id: 'high-glide', takeCount: 1, takeDurationMs: 10_000, prepareMs: 0 },
+  { id: 'sustain', takeCount: 3, takeDurationMs: 5_000, prepareMs: 1_000 },
+]
+
+export type SegmentOutcome =
+  | { status: 'skipped' }
+  /** One frame list per take (glides: 1, sustain: 3). */
+  | { status: 'recorded'; takes: VoiceFrame[][] }
+
+export type TestPhase = 'intro' | 'recording' | 'review' | 'finished'
+
+export interface TestState {
+  segmentIndex: number
+  phase: TestPhase
+  /** Take being recorded within the current segment. */
+  takeIndex: number
+  /** Takes finished so far in the current segment. */
+  takes: VoiceFrame[][]
+  outcomes: Partial<Record<SegmentId, SegmentOutcome>>
+}
+
+export type TestAction =
+  | { type: 'start' }
+  | { type: 'take-done'; frames: VoiceFrame[] }
+  | { type: 'next' }
+  | { type: 'retry' }
+  | { type: 'skip' }
+
+export const INITIAL_TEST_STATE: TestState = {
+  segmentIndex: 0,
+  phase: 'intro',
+  takeIndex: 0,
+  takes: [],
+  outcomes: {},
+}
+
+export function currentSegment(state: TestState): SegmentSpec {
+  return SEGMENTS[Math.min(state.segmentIndex, SEGMENTS.length - 1)]
+}
+
+/** Move to the next segment's intro, or finish after the last one. */
+function advance(state: TestState, outcomes: TestState['outcomes']): TestState {
+  const segmentIndex = state.segmentIndex + 1
+  return {
+    segmentIndex,
+    phase: segmentIndex >= SEGMENTS.length ? 'finished' : 'intro',
+    takeIndex: 0,
+    takes: [],
+    outcomes,
+  }
+}
+
+export function testReducer(state: TestState, action: TestAction): TestState {
+  const segment = currentSegment(state)
+  switch (action.type) {
+    case 'start':
+      if (state.phase !== 'intro') return state
+      return { ...state, phase: 'recording', takeIndex: 0, takes: [] }
+
+    case 'take-done': {
+      if (state.phase !== 'recording') return state
+      const takes = [...state.takes, action.frames]
+      if (takes.length < segment.takeCount) {
+        return { ...state, takes, takeIndex: takes.length }
+      }
+      return {
+        ...state,
+        phase: 'review',
+        takes,
+        outcomes: { ...state.outcomes, [segment.id]: { status: 'recorded', takes } },
+      }
+    }
+
+    case 'next':
+      if (state.phase !== 'review') return state
+      return advance(state, state.outcomes)
+
+    case 'retry': {
+      if (state.phase !== 'recording' && state.phase !== 'review') return state
+      const outcomes = { ...state.outcomes }
+      delete outcomes[segment.id]
+      return { ...state, phase: 'intro', takeIndex: 0, takes: [], outcomes }
+    }
+
+    case 'skip':
+      if (state.phase !== 'intro') return state
+      return advance(state, { ...state.outcomes, [segment.id]: { status: 'skipped' } })
+  }
+}

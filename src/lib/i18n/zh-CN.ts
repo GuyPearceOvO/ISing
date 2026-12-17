@@ -11,6 +11,39 @@ export const zhCN = {
   placeholderNote: '这一页还在开发中。',
   backHome: '回到首页',
 
+  // Voice test flow (SPEC-02)
+  voiceTest: {
+    progress: (current: number, total: number) => `第 ${current}/${total} 段`,
+    segments: {
+      'low-glide': {
+        title: '低音滑音（10 秒）',
+        instruction: '从一个舒服的声音开始，慢慢往低滑，滑到不能再低为止。',
+      },
+      'high-glide': {
+        title: '高音滑音（10 秒）',
+        instruction: '从一个舒服的声音开始，慢慢往高滑。可以用假声，不要喊，觉得不舒服就停。',
+      },
+      sustain: {
+        title: '3 个长音（每个 5 秒）',
+        instruction: '每个音开始前会先准备 1 秒，然后用舒服的音量把一个音唱住 5 秒。一共 3 个。',
+      },
+    },
+    startSegment: '开始这段',
+    skip: '跳过这段',
+    retry: '重来这段',
+    next: '下一段',
+    finish: '完成',
+    recording: '正在录…',
+    secondsLeft: (seconds: number) => `还剩 ${seconds} 秒`,
+    preparing: (note: number, total: number) => `准备第 ${note}/${total} 个长音…`,
+    singNote: (note: number, total: number) => `第 ${note}/${total} 个长音：唱住`,
+    segmentDone: '这段录好了。可以进入下一段，也可以重来。',
+    finishedTitle: '测试完成',
+    finishedRecorded: (frameCount: number) => `已录好（${frameCount} 帧）`,
+    finishedSkipped: '已跳过',
+    viewResult: '查看结果',
+  },
+
   // Pitch probe (SPEC-01, now at /debug)
   appTitle: '音高探针',
   appSubtitle: '唱一个音，看看它在哪里',
