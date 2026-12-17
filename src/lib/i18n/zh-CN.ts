@@ -2,6 +2,16 @@
 import type { MicErrorKind } from '../../audio/mic'
 
 export const zhCN = {
+  // App shell / routes (SPEC-02)
+  homeTitle: 'ISing',
+  homeSubtitle: '先花 60 秒测一下你的音域',
+  homeStartTest: '开始声音测试',
+  testTitle: '声音测试',
+  resultTitle: '测试结果',
+  placeholderNote: '这一页还在开发中。',
+  backHome: '回到首页',
+
+  // Pitch probe (SPEC-01, now at /debug)
   appTitle: '音高探针',
   appSubtitle: '唱一个音，看看它在哪里',
   start: '开始',
