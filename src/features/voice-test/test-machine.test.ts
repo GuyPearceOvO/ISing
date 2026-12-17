@@ -17,7 +17,10 @@ const run = (actions: TestAction[], from: TestState = INITIAL_TEST_STATE) => act
 describe('takeStages', () => {
   const [lowGlide, , sustain] = SEGMENTS
   it('glides only sing, 10 s', () => {
-    expect(takeStages(lowGlide, 0)).toEqual([{ stage: 'sing', durationMs: 10_000 }])
+    expect(takeStages(lowGlide, 0)).toEqual([
+      { stage: 'countdown', durationMs: 3_000 },
+      { stage: 'sing', durationMs: 10_000 },
+    ])
   })
   it('first sustained note: tone 1 s, countdown 3 s, sing 3 s (no rest before it)', () => {
     expect(takeStages(sustain, 0)).toEqual([
@@ -127,5 +130,24 @@ describe('testReducer', () => {
     const recording = testReducer(atSustain, { type: 'start' })
     expect(testReducer(recording, { type: 'skip' })).toBe(recording)
     expect(testReducer(recording, { type: 'start' })).toBe(recording)
+  })
+})
+
+describe('silent countdown frames', () => {
+  it('only the glides measure noise in their countdown', () => {
+    expect(SEGMENTS.filter((s) => s.silentCountdown).map((s) => s.id)).toEqual(['low-glide', 'high-glide'])
+  })
+
+  it('keeps silent frames per take for review and clears them on retry', () => {
+    const recorded = run([{ type: 'start' }, { type: 'take-done', frames: frames(600), silentFrames: frames(90) }])
+    expect(recorded.phase).toBe('review')
+    expect(recorded.silentTakes.map((t) => t.length)).toEqual([90])
+    expect(testReducer(recorded, { type: 'retry' }).silentTakes).toEqual([])
+    expect(testReducer(recorded, { type: 'next' }).silentTakes).toEqual([])
+  })
+
+  it('stores an empty list when a take has no silent frames', () => {
+    const state = run([{ type: 'start' }, { type: 'take-done', frames: frames(600) }])
+    expect(state.silentTakes).toEqual([[]])
   })
 })

@@ -46,6 +46,11 @@ export function ResultPage() {
 
   return (
     <PageShell title={zhCN.resultTitle} subtitle={stored ? t.testedAt(new Date(stored.testedAt)) : undefined}>
+      {result.comfort && (
+        <p className="text-lg leading-relaxed" data-testid="result-summary">
+          {t.summary(midiToNoteName(result.comfort.lowMidi), midiToNoteName(result.comfort.highMidi))}
+        </p>
+      )}
       {result.range.ok ? <RangeCard result={result} /> : <p className={card}>{t.rangeInsufficient}</p>}
       {result.notes.length > 0 && <NotesCard notes={result.notes} />}
       <Link to="/test" className={`${primaryButton} mt-auto`}>

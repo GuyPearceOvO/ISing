@@ -11,6 +11,7 @@ import {
   type VoiceFrame,
   type VoiceTestResult,
 } from '../../domain/voice/analyze'
+import { assessQuality, type QualityIssue } from '../../domain/voice/quality'
 import { zhCN } from '../../lib/i18n/zh-CN'
 import type { ResultLocationState } from '../voice-result/ResultPage'
 import { saveLatestResult } from '../voice-result/result-storage'
@@ -20,6 +21,7 @@ import {
   takeStages,
   testReducer,
   type SegmentId,
+  type SegmentSpec,
   type TakeStage,
 } from './test-machine'
 import { useVoiceCapture } from './use-voice-capture'
@@ -92,6 +94,7 @@ export function VoiceTestPage() {
     const timeouts: number[] = []
     const intervalId = window.setInterval(() => setRemainingMs(Math.max(0, stageEndAtMs - performance.now())), 100)
     const buffer: VoiceFrame[] = []
+    const silentBuffer: VoiceFrame[] = []
     let stopTone: (() => void) | null = null
     const referenceMidi = referenceNotes?.[state.takeIndex]
 
@@ -104,6 +107,8 @@ export function VoiceTestPage() {
       if (current === 'sing') {
         clearHistory()
         setSink((frame) => buffer.push(frame))
+      } else if (current === 'countdown' && spec.silentCountdown) {
+        setSink((frame) => silentBuffer.push(frame))
       } else {
         setSink(null)
       }
@@ -119,10 +124,13 @@ export function VoiceTestPage() {
             return
           }
           const voicedCount = buffer.filter(isVoicedFrame).length
+          const silentNote = spec.silentCountdown
+            ? `; countdown ${silentBuffer.length} frames, ${silentBuffer.filter(isVoicedFrame).length} voiced`
+            : ''
           console.info(
-            `[voice-test] ${spec.id} take ${takeNumber}/${spec.takeCount}: ${buffer.length} frames, ${voicedCount} voiced`,
+            `[voice-test] ${spec.id} take ${takeNumber}/${spec.takeCount}: ${buffer.length} frames, ${voicedCount} voiced${silentNote}`,
           )
-          dispatch({ type: 'take-done', frames: buffer })
+          dispatch({ type: 'take-done', frames: buffer, silentFrames: silentBuffer })
         }, durationMs),
       )
     }
@@ -138,6 +146,15 @@ export function VoiceTestPage() {
       for (const id of timeouts) window.clearTimeout(id)
     }
   }, [state.phase, state.segmentIndex, state.takeIndex, runId, referenceNotes, setSink, clearHistory, playTone])
+
+  // Quality hints for the segment just recorded (SPEC-02 P1). Hints only; "next" stays available.
+  const qualityIssues: QualityIssue[] = useMemo(
+    () =>
+      state.phase === 'review'
+        ? assessQuality({ singFrames: state.takes.flat(), silentFrames: state.silentTakes.flat() })
+        : [],
+    [state.phase, state.takes, state.silentTakes],
+  )
 
   // Log each finished segment's total frame count (SPEC-02 step 3 verification).
   useEffect(() => {
@@ -208,7 +225,7 @@ export function VoiceTestPage() {
           {recording && (
             <span>
               {segment.takeCount > 1 && <span className="mr-2 font-medium">{t.noteProgress(state.takeIndex + 1, segment.takeCount)}</span>}
-              {stageLabel(stage, segment.takeCount)}
+              {stageLabel(stage, segment)}
             </span>
           )}
           {stage === 'countdown' && (
@@ -221,7 +238,9 @@ export function VoiceTestPage() {
               {t.secondsLeft(Math.ceil(remainingMs / 1000))}
             </span>
           )}
-          {state.phase === 'review' && <span className="text-accent-text">✓ {t.segmentDone}</span>}
+          {state.phase === 'review' && qualityIssues.length === 0 && (
+            <span className="text-accent-text">✓ {t.segmentDone}</span>
+          )}
         </div>
         <PitchGraph historyRef={capture.historyRef} running={recording} />
       </section>
@@ -262,12 +281,33 @@ export function VoiceTestPage() {
             {t.retry}
           </button>
         )}
+        {state.phase === 'review' && qualityIssues.length > 0 && (
+          <div role="status" className="rounded-2xl border border-warn/50 bg-warn/10 p-4 text-sm leading-relaxed" data-testid="quality-hints">
+            <ul className="flex flex-col gap-2">
+              {qualityIssues.map((issue) => (
+                <li key={issue} data-issue={issue}>
+                  {t.quality[issue]}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-muted">{t.qualityCanContinue}</p>
+          </div>
+        )}
         {state.phase === 'review' && (
           <>
-            <button type="button" className={primaryButton} onClick={() => dispatch({ type: 'next' })}>
+            {/* With a hint, "record again" becomes the main action; "next" is still allowed. */}
+            <button
+              type="button"
+              className={qualityIssues.length > 0 ? secondaryButton : primaryButton}
+              onClick={() => dispatch({ type: 'next' })}
+            >
               {state.segmentIndex + 1 < SEGMENTS.length ? t.next : t.finish}
             </button>
-            <button type="button" className={secondaryButton} onClick={() => dispatch({ type: 'retry' })}>
+            <button
+              type="button"
+              className={qualityIssues.length > 0 ? primaryButton : secondaryButton}
+              onClick={() => dispatch({ type: 'retry' })}
+            >
               {t.retry}
             </button>
           </>
@@ -277,14 +317,14 @@ export function VoiceTestPage() {
   )
 }
 
-function stageLabel(stage: TakeStage | null, takeCount: number): string {
+function stageLabel(stage: TakeStage | null, { takeCount, silentCountdown }: SegmentSpec): string {
   switch (stage) {
     case 'rest':
       return t.stageRest
     case 'listen':
       return t.stageListen
     case 'countdown':
-      return t.stageCountdown
+      return silentCountdown ? t.stageCountdownSilent : t.stageCountdown
     case 'sing':
       return takeCount > 1 ? t.stageSing : t.recording
     default:

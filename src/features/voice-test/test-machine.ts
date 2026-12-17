@@ -18,16 +18,41 @@ export interface SegmentSpec {
   takeDurationMs: number
   /** Glides cannot be skipped: without them there is no range (GU, 2026-12-17). */
   skippable: boolean
+  /**
+   * The user is asked to stay silent during the countdown, and its frames are used to detect a noisy
+   * room (SPEC-02 P1). Glides only: in the sustain segment the countdown follows the reference tone,
+   * whose echo or the user's humming along would read as noise.
+   */
+  silentCountdown: boolean
 }
 
 /**
- * Low glide 10 s, high glide 10 s (SPEC-02 §3).
+ * Low glide 10 s, high glide 10 s (SPEC-02 §3), each after a silent 3-2-1 countdown that measures
+ * room noise (GU, 2026-12-17).
  * Sustained notes, changed by GU on 2026-12-17 so beginners don't run out of breath:
  * tone 1 s -> countdown 3-2-1 -> sing 3 s -> rest 2 s -> next note.
  */
 export const SEGMENTS: readonly SegmentSpec[] = [
-  { id: 'low-glide', takeCount: 1, restMs: 0, listenMs: 0, countdownMs: 0, takeDurationMs: 10_000, skippable: false },
-  { id: 'high-glide', takeCount: 1, restMs: 0, listenMs: 0, countdownMs: 0, takeDurationMs: 10_000, skippable: false },
+  {
+    id: 'low-glide',
+    takeCount: 1,
+    restMs: 0,
+    listenMs: 0,
+    countdownMs: 3_000,
+    takeDurationMs: 10_000,
+    skippable: false,
+    silentCountdown: true,
+  },
+  {
+    id: 'high-glide',
+    takeCount: 1,
+    restMs: 0,
+    listenMs: 0,
+    countdownMs: 3_000,
+    takeDurationMs: 10_000,
+    skippable: false,
+    silentCountdown: true,
+  },
   {
     id: 'sustain',
     takeCount: 3,
@@ -36,6 +61,7 @@ export const SEGMENTS: readonly SegmentSpec[] = [
     countdownMs: 3_000,
     takeDurationMs: 3_000,
     skippable: true,
+    silentCountdown: false,
   },
 ]
 
@@ -66,12 +92,14 @@ export interface TestState {
   takeIndex: number
   /** Takes finished so far in the current segment. */
   takes: VoiceFrame[][]
+  /** Silent-countdown frames of those takes (empty lists when the segment has no silent countdown). */
+  silentTakes: VoiceFrame[][]
   outcomes: Partial<Record<SegmentId, SegmentOutcome>>
 }
 
 export type TestAction =
   | { type: 'start' }
-  | { type: 'take-done'; frames: VoiceFrame[] }
+  | { type: 'take-done'; frames: VoiceFrame[]; silentFrames?: VoiceFrame[] }
   | { type: 'next' }
   | { type: 'retry' }
   | { type: 'skip' }
@@ -83,6 +111,7 @@ export const INITIAL_TEST_STATE: TestState = {
   phase: 'intro',
   takeIndex: 0,
   takes: [],
+  silentTakes: [],
   outcomes: {},
 }
 
@@ -102,6 +131,7 @@ function advance(state: TestState, outcomes: TestState['outcomes']): TestState {
     phase: segmentIndex >= SEGMENTS.length ? 'finished' : 'intro',
     takeIndex: 0,
     takes: [],
+    silentTakes: [],
     outcomes,
   }
 }
@@ -111,18 +141,20 @@ export function testReducer(state: TestState, action: TestAction): TestState {
   switch (action.type) {
     case 'start':
       if (state.phase !== 'intro') return state
-      return { ...state, phase: 'recording', takeIndex: 0, takes: [] }
+      return { ...state, phase: 'recording', takeIndex: 0, takes: [], silentTakes: [] }
 
     case 'take-done': {
       if (state.phase !== 'recording') return state
       const takes = [...state.takes, action.frames]
+      const silentTakes = [...state.silentTakes, action.silentFrames ?? []]
       if (takes.length < segment.takeCount) {
-        return { ...state, takes, takeIndex: takes.length }
+        return { ...state, takes, silentTakes, takeIndex: takes.length }
       }
       return {
         ...state,
         phase: 'review',
         takes,
+        silentTakes,
         outcomes: { ...state.outcomes, [segment.id]: { status: 'recorded', takes } },
       }
     }
@@ -135,7 +167,7 @@ export function testReducer(state: TestState, action: TestAction): TestState {
       if (state.phase !== 'recording' && state.phase !== 'review') return state
       const outcomes = { ...state.outcomes }
       delete outcomes[segment.id]
-      return { ...state, phase: 'intro', takeIndex: 0, takes: [], outcomes }
+      return { ...state, phase: 'intro', takeIndex: 0, takes: [], silentTakes: [], outcomes }
     }
 
     case 'skip':
@@ -148,7 +180,7 @@ export function testReducer(state: TestState, action: TestAction): TestState {
       if (state.phase !== 'intro' && state.phase !== 'review') return state
       const outcomes = { ...state.outcomes }
       delete outcomes[target.id]
-      return { segmentIndex: action.segmentIndex, phase: 'intro', takeIndex: 0, takes: [], outcomes }
+      return { segmentIndex: action.segmentIndex, phase: 'intro', takeIndex: 0, takes: [], silentTakes: [], outcomes }
     }
   }
 }

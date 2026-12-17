@@ -18,11 +18,11 @@ export const zhCN = {
     segments: {
       'low-glide': {
         title: '① 低音滑音（10 秒）',
-        instruction: '从一个舒服的声音开始，慢慢往低滑，滑到不能再低为止。',
+        instruction: '倒数 3、2、1 时先别出声。然后从一个舒服的声音开始，慢慢往低滑，滑到不能再低为止。',
       },
       'high-glide': {
         title: '② 高音滑音（10 秒）',
-        instruction: '从一个舒服的声音开始，慢慢往高滑。可以用假声，不要喊，觉得不舒服就停。',
+        instruction: '倒数 3、2、1 时先别出声。然后从一个舒服的声音开始，慢慢往高滑。可以用假声，不要喊，觉得不舒服就停。',
       },
       sustain: {
         title: '③ 3 个长音（每个唱 3 秒）',
@@ -43,6 +43,13 @@ export const zhCN = {
     stageRest: '休息一下，换口气',
     stageListen: '听参考音',
     stageCountdown: '准备',
+    stageCountdownSilent: '准备，先别出声',
+    quality: {
+      noisy: '周围好像有点吵：倒数时也听到了声音。可以换个安静点的地方，再录一次这段。',
+      quiet: '声音有点小，不少声音没被收到。可以离手机近一点，或者唱大声一点，再录一次这段。',
+      sparse: '这段能用的声音不到 3 成。可以从头唱到尾，再录一次这段。',
+    },
+    qualityCanContinue: '也可以直接进入下一段。',
     stageSing: '唱住',
     segmentDone: '这段录好了。可以进入下一段，也可以重来。',
     finishedTitle: '测试完成',
@@ -67,6 +74,8 @@ export const zhCN = {
       if (octaves === 0) return `${rest} 个半音`
       return rest === 0 ? `${octaves} 个八度` : `${octaves} 个八度 + ${rest} 个半音`
     },
+    // Fixed template, not AI-generated (SPEC-02 P1).
+    summary: (low: string, high: string) => `你的舒适音区大约在 ${low}–${high}。下一步我们会按这个范围给你挑歌和调。`,
     legendRange: '可用音域',
     legendComfort: '舒适音区',
     fallbackSkipped: '③ 长音这次跳过了，舒适音区先按音域中间的一半估算。',
