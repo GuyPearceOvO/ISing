@@ -17,10 +17,12 @@ export const RANGE_LOW_Q = 0.05
 export const RANGE_HIGH_Q = 0.95
 
 /**
- * Fewer voiced frames than this -> "insufficient data" instead of a range.
- * 【不确定】10 frames ≈ 0.17 s at 60 fps; only guards against empty/near-empty input.
+ * Less voiced sound than this (in time, not frames, so 30 fps and 60 fps devices behave the same)
+ * -> "insufficient data, please sing again". Applies to the glide frames passed to computeVocalRange
+ * and to each sustained note after the trim.
+ * 【不确定】1 s is GU's estimate (2026-12-17); tune after real-device tests.
  */
-export const MIN_VOICED_FRAMES = 10
+export const MIN_VOICED_MS = 1000
 
 /** Leading part of each sustained note that is ignored (attack / scooping into the pitch). */
 export const SUSTAIN_TRIM_MS = 500
@@ -58,6 +60,24 @@ export interface SustainedNoteStats {
   isStable: boolean
 }
 
+/**
+ * Typical time between frames: median of the positive gaps between consecutive frames.
+ * 0 when there are fewer than two frames.
+ */
+export function frameIntervalMs(frames: readonly VoiceFrame[]): number {
+  const gapsMs: number[] = []
+  for (let i = 1; i < frames.length; i++) {
+    const gapMs = frames[i].tMs - frames[i - 1].tMs
+    if (gapMs > 0) gapsMs.push(gapMs)
+  }
+  return percentile(gapsMs, 0.5) ?? 0
+}
+
+/** Approximate amount of voiced sound: voiced frame count x typical frame interval. */
+export function voicedDurationMs(frames: readonly VoiceFrame[]): number {
+  return frames.filter(isVoicedFrame).length * frameIntervalMs(frames)
+}
+
 export interface PitchOptions {
   /** Median filter width; 1 disables filtering. */
   medianWindow?: number
@@ -75,8 +95,8 @@ export function voicedPitchesMidi(frames: readonly VoiceFrame[], options: PitchO
 
 /** Usable range from the glide segments' frames (pass low and high glide frames together). */
 export function computeVocalRange(frames: readonly VoiceFrame[]): VocalRange | InsufficientData {
+  if (voicedDurationMs(frames) < MIN_VOICED_MS) return INSUFFICIENT
   const pitchesMidi = voicedPitchesMidi(frames)
-  if (pitchesMidi.length < MIN_VOICED_FRAMES) return INSUFFICIENT
   const lowMidi = percentile(pitchesMidi, RANGE_LOW_Q)
   const highMidi = percentile(pitchesMidi, RANGE_HIGH_Q)
   if (lowMidi === null || highMidi === null) return INSUFFICIENT
@@ -99,8 +119,8 @@ export function analyzeSustainedNote(
   if (frames.length === 0) return INSUFFICIENT
   const startMs = frames[0].tMs
   const kept = frames.filter((frame) => frame.tMs - startMs >= SUSTAIN_TRIM_MS)
+  if (voicedDurationMs(kept) < MIN_VOICED_MS) return INSUFFICIENT
   const pitchesMidi = voicedPitchesMidi(kept)
-  if (pitchesMidi.length < MIN_VOICED_FRAMES) return INSUFFICIENT
 
   const stdMidi = standardDeviation(pitchesMidi)
   const meanMidi = mean(pitchesMidi)

@@ -1,11 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import type { VoiceFrame } from '../../domain/voice/analyze'
-import { INITIAL_TEST_STATE, SEGMENTS, testReducer, type TestAction, type TestState } from './test-machine'
+import {
+  INITIAL_TEST_STATE,
+  SEGMENTS,
+  takeStages,
+  testReducer,
+  type TestAction,
+  type TestState,
+} from './test-machine'
 
 const frames = (count: number): VoiceFrame[] =>
   Array.from({ length: count }, (_, i) => ({ tMs: i * 16, freqHz: 220, clarity: 0.95, volumeDb: -20 }))
 
 const run = (actions: TestAction[], from: TestState = INITIAL_TEST_STATE) => actions.reduce(testReducer, from)
+
+describe('takeStages', () => {
+  const [lowGlide, , sustain] = SEGMENTS
+  it('glides only sing, 10 s', () => {
+    expect(takeStages(lowGlide, 0)).toEqual([{ stage: 'sing', durationMs: 10_000 }])
+  })
+  it('first sustained note: tone 1 s, countdown 3 s, sing 3 s (no rest before it)', () => {
+    expect(takeStages(sustain, 0)).toEqual([
+      { stage: 'listen', durationMs: 1_000 },
+      { stage: 'countdown', durationMs: 3_000 },
+      { stage: 'sing', durationMs: 3_000 },
+    ])
+  })
+  it('later notes start with a 2 s rest to breathe', () => {
+    expect(takeStages(sustain, 1).map((s) => s.stage)).toEqual(['rest', 'listen', 'countdown', 'sing'])
+    expect(takeStages(sustain, 2)[0]).toEqual({ stage: 'rest', durationMs: 2_000 })
+  })
+})
 
 describe('testReducer', () => {
   it('starts at the first segment intro', () => {

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { midiToHz } from '../music/pitch'
 import {
+  MIN_VOICED_MS,
   STABLE_STD_MAX_CENTS,
   analyzeSustainedNote,
   computeVocalRange,
+  frameIntervalMs,
+  voicedDurationMs,
   voicedPitchesMidi,
   type VoiceFrame,
 } from './analyze'
@@ -33,6 +36,22 @@ function seededRandom(seed: number): () => number {
 function uniformRange(lowMidi: number, highMidi: number, count: number): number[] {
   return Array.from({ length: count }, (_, i) => lowMidi + ((highMidi - lowMidi) * i) / (count - 1))
 }
+
+describe('frameIntervalMs / voicedDurationMs', () => {
+  it('uses the typical gap between frames', () => {
+    const frames = Array.from({ length: 61 }, (_, i) => voicedFrame(60, i))
+    expect(frameIntervalMs(frames)).toBeCloseTo(FRAME_MS, 6)
+    expect(voicedDurationMs(frames)).toBeCloseTo(61 * FRAME_MS, 6)
+  })
+  it('counts only voiced frames', () => {
+    const frames = Array.from({ length: 60 }, (_, i) => (i % 2 === 0 ? voicedFrame(60, i) : silentFrame(i)))
+    expect(voicedDurationMs(frames)).toBeCloseTo(30 * FRAME_MS, 6)
+  })
+  it('is 0 for fewer than two frames', () => {
+    expect(frameIntervalMs([])).toBe(0)
+    expect(voicedDurationMs([voicedFrame(60, 0)])).toBe(0)
+  })
+})
 
 describe('voicedPitchesMidi', () => {
   it('keeps only voiced frames, in order, as MIDI', () => {
@@ -96,10 +115,25 @@ describe('computeVocalRange', () => {
     expect(computeVocalRange(frames)).toEqual({ ok: false, reason: 'insufficient-data' })
     expect(computeVocalRange([])).toEqual({ ok: false, reason: 'insufficient-data' })
   })
+
+  it(`needs at least ${MIN_VOICED_MS} ms of voiced sound`, () => {
+    // 10 s of glide, but only 0.9 s of it voiced (54 frames at 60 fps)
+    const shortVoiced = Array.from({ length: 600 }, (_, i) => (i < 54 ? voicedFrame(45 + i / 10, i) : silentFrame(i)))
+    expect(computeVocalRange(shortVoiced)).toEqual({ ok: false, reason: 'insufficient-data' })
+    // 1.1 s voiced is enough
+    const enoughVoiced = Array.from({ length: 600 }, (_, i) => (i < 66 ? voicedFrame(45 + i / 10, i) : silentFrame(i)))
+    expect(computeVocalRange(enoughVoiced).ok).toBe(true)
+  })
+
+  it('measures the minimum in time, so a 30 fps device needs fewer frames', () => {
+    // 40 frames at 30 fps = 1.33 s of voiced sound
+    const frames = Array.from({ length: 40 }, (_, i) => ({ ...voicedFrame(50 + i / 4, 0), tMs: (i * 1000) / 30 }))
+    expect(computeVocalRange(frames).ok).toBe(true)
+  })
 })
 
 describe('analyzeSustainedNote', () => {
-  const durationFrames = 5 * 60 // 5 s at 60 fps
+  const durationFrames = 3 * 60 // 3 s sung note at 60 fps
 
   it('steady MIDI 57 with small noise -> std < 15 cents, mean offset about 0, stable', () => {
     const random = seededRandom(7)
@@ -142,13 +176,22 @@ describe('analyzeSustainedNote', () => {
   })
 
   it('is not stable when fewer than half of the frames are voiced', () => {
-    const frames = Array.from({ length: durationFrames }, (_, i) => (i % 3 === 0 ? voicedFrame(57, i) : silentFrame(i)))
+    // 45% voiced: 2.5 s after the trim x 0.45 = 1.125 s, enough data but not stable
+    const frames = Array.from({ length: durationFrames }, (_, i) => (i % 20 < 9 ? voicedFrame(57, i) : silentFrame(i)))
     const result = analyzeSustainedNote(frames, 57)
     expect(result.ok).toBe(true)
     if (result.ok) {
-      expect(result.voicedRatio).toBeCloseTo(1 / 3, 1)
+      expect(result.voicedRatio).toBeCloseTo(0.45, 1)
       expect(result.isStable).toBe(false)
     }
+  })
+
+  it(`returns "insufficient-data" with less than ${MIN_VOICED_MS} ms voiced after the trim`, () => {
+    // voiced only from 0.5 s to 1.3 s -> 0.8 s
+    const frames = Array.from({ length: durationFrames }, (_, i) =>
+      i >= 30 && i < 78 ? voicedFrame(57, i) : silentFrame(i),
+    )
+    expect(analyzeSustainedNote(frames, 57)).toEqual({ ok: false, reason: 'insufficient-data' })
   })
 
   it('returns "insufficient-data" (no throw) when every frame is invalid', () => {

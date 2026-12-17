@@ -8,18 +8,39 @@ export interface SegmentSpec {
   id: SegmentId
   /** Number of takes recorded back to back after one "start" press (sustain: one take per note). */
   takeCount: number
-  /** Length of each take. */
+  /** Rest before every take except the first (time to breathe between sustained notes). */
+  restMs: number
+  /** Reference tone before each take (the tone itself is added in SPEC-02 step 4). */
+  listenMs: number
+  /** "3, 2, 1" countdown before singing. */
+  countdownMs: number
+  /** Singing time; only these frames are recorded. */
   takeDurationMs: number
-  /** Pause before each take (sustain: the reference tone plays here from step 4 on). */
-  prepareMs: number
 }
 
-/** SPEC-02 §3: low glide 10 s, high glide 10 s, 3 sustained notes of 5 s. */
+/**
+ * Low glide 10 s, high glide 10 s (SPEC-02 §3).
+ * Sustained notes, changed by GU on 2026-12-17 so beginners don't run out of breath:
+ * tone 1 s -> countdown 3-2-1 -> sing 3 s -> rest 2 s -> next note.
+ */
 export const SEGMENTS: readonly SegmentSpec[] = [
-  { id: 'low-glide', takeCount: 1, takeDurationMs: 10_000, prepareMs: 0 },
-  { id: 'high-glide', takeCount: 1, takeDurationMs: 10_000, prepareMs: 0 },
-  { id: 'sustain', takeCount: 3, takeDurationMs: 5_000, prepareMs: 1_000 },
+  { id: 'low-glide', takeCount: 1, restMs: 0, listenMs: 0, countdownMs: 0, takeDurationMs: 10_000 },
+  { id: 'high-glide', takeCount: 1, restMs: 0, listenMs: 0, countdownMs: 0, takeDurationMs: 10_000 },
+  { id: 'sustain', takeCount: 3, restMs: 2_000, listenMs: 1_000, countdownMs: 3_000, takeDurationMs: 3_000 },
 ]
+
+export type TakeStage = 'rest' | 'listen' | 'countdown' | 'sing'
+
+/** Timed stages of one take, in order; zero-length stages are left out. */
+export function takeStages(segment: SegmentSpec, takeIndex: number): { stage: TakeStage; durationMs: number }[] {
+  const stages: { stage: TakeStage; durationMs: number }[] = [
+    { stage: 'rest', durationMs: takeIndex > 0 ? segment.restMs : 0 },
+    { stage: 'listen', durationMs: segment.listenMs },
+    { stage: 'countdown', durationMs: segment.countdownMs },
+    { stage: 'sing', durationMs: segment.takeDurationMs },
+  ]
+  return stages.filter((s) => s.durationMs > 0)
+}
 
 export type SegmentOutcome =
   | { status: 'skipped' }

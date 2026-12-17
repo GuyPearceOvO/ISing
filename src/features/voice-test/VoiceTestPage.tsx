@@ -5,7 +5,14 @@ import { PitchGraph } from '../../components/PitchGraph'
 import { isVoicedFrame } from '../../domain/music/frame'
 import type { VoiceFrame } from '../../domain/voice/analyze'
 import { zhCN } from '../../lib/i18n/zh-CN'
-import { INITIAL_TEST_STATE, SEGMENTS, testReducer, type SegmentId } from './test-machine'
+import {
+  INITIAL_TEST_STATE,
+  SEGMENTS,
+  takeStages,
+  testReducer,
+  type SegmentId,
+  type TakeStage,
+} from './test-machine'
 import { useVoiceCapture } from './use-voice-capture'
 
 const t = zhCN.voiceTest
@@ -24,49 +31,58 @@ export function VoiceTestPage() {
   const [remainingMs, setRemainingMs] = useState(0)
   // Bumped on every "start" so a retried segment gets fresh take keys.
   const [runId, setRunId] = useState(0)
-  // Key of the take whose capture has begun; until then the take is in its prepare pause.
-  const [capturingKey, setCapturingKey] = useState<string | null>(null)
+  // Stage of the take currently running, tagged with that take's key.
+  const [stageInfo, setStageInfo] = useState<{ key: string; stage: TakeStage } | null>(null)
 
   const segment = SEGMENTS[Math.min(state.segmentIndex, SEGMENTS.length - 1)]
   const recording = state.phase === 'recording'
   const takeKey = `${runId}:${state.segmentIndex}:${state.takeIndex}`
-  const preparing = recording && capturingKey !== takeKey
+  const stage: TakeStage | null = recording && stageInfo?.key === takeKey ? stageInfo.stage : null
 
-  // Run one take: optional prepare pause, then capture frames for takeDurationMs.
+  // Run one take through its timed stages (rest -> listen -> countdown -> sing); record only while singing.
   useEffect(() => {
     if (state.phase !== 'recording') return
     const spec = SEGMENTS[state.segmentIndex]
+    const stages = takeStages(spec, state.takeIndex)
     const takeNumber = state.takeIndex + 1
     const key = `${runId}:${state.segmentIndex}:${state.takeIndex}`
     let cancelled = false
+    let stageEndAtMs = 0
     const timeouts: number[] = []
-    let intervalId = 0
+    const intervalId = window.setInterval(() => setRemainingMs(Math.max(0, stageEndAtMs - performance.now())), 100)
     const buffer: VoiceFrame[] = []
 
-    const beginCapture = () => {
+    const runStage = (index: number) => {
       if (cancelled) return
-      setCapturingKey(key)
-      clearHistory()
-      setSink((frame) => buffer.push(frame))
-      const endAtMs = performance.now() + spec.takeDurationMs
-      setRemainingMs(spec.takeDurationMs)
-      intervalId = window.setInterval(() => setRemainingMs(Math.max(0, endAtMs - performance.now())), 100)
+      const { stage: current, durationMs } = stages[index]
+      stageEndAtMs = performance.now() + durationMs
+      setStageInfo({ key, stage: current })
+      setRemainingMs(durationMs)
+      if (current === 'sing') {
+        clearHistory()
+        setSink((frame) => buffer.push(frame))
+      } else {
+        setSink(null)
+      }
       timeouts.push(
         window.setTimeout(() => {
           setSink(null)
-          window.clearInterval(intervalId)
           if (cancelled) return
+          if (index + 1 < stages.length) {
+            runStage(index + 1)
+            return
+          }
           const voicedCount = buffer.filter(isVoicedFrame).length
           console.info(
             `[voice-test] ${spec.id} take ${takeNumber}/${spec.takeCount}: ${buffer.length} frames, ${voicedCount} voiced`,
           )
           dispatch({ type: 'take-done', frames: buffer })
-        }, spec.takeDurationMs),
+        }, durationMs),
       )
     }
 
-    // Always start from a timer callback (prepareMs may be 0) so the effect itself sets no state.
-    timeouts.push(window.setTimeout(beginCapture, spec.prepareMs))
+    // Start from a timer callback so the effect itself sets no state.
+    timeouts.push(window.setTimeout(() => runStage(0), 0))
 
     return () => {
       cancelled = true
@@ -137,16 +153,19 @@ export function VoiceTestPage() {
       )}
 
       <section className="rounded-2xl border border-line bg-white/60 p-4 dark:bg-white/5" aria-live="polite">
-        <div className="mb-2 flex h-7 items-baseline justify-between text-sm" data-testid="take-status">
-          {recording && segment.takeCount > 1 && (
+        <div className="mb-2 flex min-h-9 items-center justify-between gap-2 text-sm" data-testid="take-status">
+          {recording && (
             <span>
-              {preparing
-                ? t.preparing(state.takeIndex + 1, segment.takeCount)
-                : t.singNote(state.takeIndex + 1, segment.takeCount)}
+              {segment.takeCount > 1 && <span className="mr-2 font-medium">{t.noteProgress(state.takeIndex + 1, segment.takeCount)}</span>}
+              {stageLabel(stage, segment.takeCount)}
             </span>
           )}
-          {recording && segment.takeCount === 1 && <span>{t.recording}</span>}
-          {recording && !preparing && (
+          {stage === 'countdown' && (
+            <span className="text-3xl font-semibold text-primary-text tabular-nums" data-testid="countdown">
+              {Math.max(1, Math.ceil(remainingMs / 1000))}
+            </span>
+          )}
+          {stage === 'sing' && (
             <span className="text-2xl font-semibold tabular-nums" data-testid="countdown">
               {t.secondsLeft(Math.ceil(remainingMs / 1000))}
             </span>
@@ -185,6 +204,21 @@ export function VoiceTestPage() {
       </div>
     </div>
   )
+}
+
+function stageLabel(stage: TakeStage | null, takeCount: number): string {
+  switch (stage) {
+    case 'rest':
+      return t.stageRest
+    case 'listen':
+      return t.stageListen
+    case 'countdown':
+      return t.stageCountdown
+    case 'sing':
+      return takeCount > 1 ? t.stageSing : t.recording
+    default:
+      return ''
+  }
 }
 
 function outcomeLabel(outcome: (typeof INITIAL_TEST_STATE.outcomes)[SegmentId]): string {
