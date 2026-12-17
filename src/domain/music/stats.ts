@@ -18,6 +18,39 @@ export function percentile(values: readonly number[], q: number): number | null 
   return sorted[lowIndex] + (sorted[highIndex] - sorted[lowIndex]) * weight
 }
 
+/**
+ * Running median with an odd window, used to remove isolated pitch spikes (octave jumps, glitches).
+ * Near the ends the window shrinks symmetrically, so end points of a glide are kept as they are.
+ */
+export function medianFilter(values: readonly number[], windowSize: number): number[] {
+  if (!Number.isInteger(windowSize) || windowSize < 1 || windowSize % 2 === 0) {
+    throw new RangeError(`windowSize must be a positive odd integer, got ${windowSize}`)
+  }
+  const half = (windowSize - 1) / 2
+  return values.map((_, i) => {
+    const radius = Math.min(half, i, values.length - 1 - i)
+    const window = values.slice(i - radius, i + radius + 1).sort((a, b) => a - b)
+    return window[radius]
+  })
+}
+
+/** Arithmetic mean; null for an empty list. */
+export function mean(values: readonly number[]): number | null {
+  if (values.length === 0) return null
+  let sum = 0
+  for (const value of values) sum += value
+  return sum / values.length
+}
+
+/** Population standard deviation; null for an empty list. */
+export function standardDeviation(values: readonly number[]): number | null {
+  const average = mean(values)
+  if (average === null) return null
+  let sumSquares = 0
+  for (const value of values) sumSquares += (value - average) ** 2
+  return Math.sqrt(sumSquares / values.length)
+}
+
 /** Resolution of PitchHistogram bins. */
 const HISTOGRAM_BIN_CENTS = 1
 const HISTOGRAM_MAX_MIDI = 128

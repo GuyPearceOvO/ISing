@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PitchHistogram, percentile } from './stats'
+import { PitchHistogram, mean, medianFilter, percentile, standardDeviation } from './stats'
 
 describe('percentile', () => {
   it('returns null for an empty list', () => {
@@ -63,5 +63,52 @@ describe('PitchHistogram', () => {
     histogram.add(Number.NaN)
     expect(histogram.size).toBe(1)
     expect(histogram.percentile(0)).toBe(0)
+  })
+})
+
+describe('medianFilter', () => {
+  it('returns an empty list for empty input', () => {
+    expect(medianFilter([], 5)).toEqual([])
+  })
+  it('removes a single spike inside a window of 5', () => {
+    expect(medianFilter([60, 60, 90, 60, 60], 5)).toEqual([60, 60, 60, 60, 60])
+  })
+  it('removes isolated spikes spread through a sequence', () => {
+    const values = [57, 57.1, 20, 57, 56.9, 57, 90, 57.1, 57, 57]
+    for (const v of medianFilter(values, 5)) {
+      expect(v).toBeGreaterThan(56.8)
+      expect(v).toBeLessThan(57.2)
+    }
+  })
+  it('keeps a monotonic ramp unchanged, including its end points', () => {
+    const ramp = [40, 41, 42, 43, 44, 45, 46]
+    expect(medianFilter(ramp, 5)).toEqual(ramp)
+  })
+  it('shrinks the window symmetrically at the edges and keeps the length', () => {
+    // i=0 and i=2 use only themselves; i=1 uses [1, 100, 2]
+    expect(medianFilter([1, 100, 2], 5)).toEqual([1, 2, 2])
+  })
+  it('does not mutate its input', () => {
+    const values = [3, 1, 2]
+    medianFilter(values, 3)
+    expect(values).toEqual([3, 1, 2])
+  })
+  it('rejects even or non-positive window sizes', () => {
+    expect(() => medianFilter([1, 2, 3], 4)).toThrow(RangeError)
+    expect(() => medianFilter([1, 2, 3], 0)).toThrow(RangeError)
+  })
+})
+
+describe('mean / standardDeviation', () => {
+  it('return null for an empty list', () => {
+    expect(mean([])).toBeNull()
+    expect(standardDeviation([])).toBeNull()
+  })
+  it('compute the mean', () => {
+    expect(mean([1, 2, 3, 4])).toBeCloseTo(2.5, 10)
+  })
+  it('compute the population standard deviation', () => {
+    expect(standardDeviation([2, 4, 4, 4, 5, 5, 7, 9])).toBeCloseTo(2, 10)
+    expect(standardDeviation([57])).toBe(0)
   })
 })

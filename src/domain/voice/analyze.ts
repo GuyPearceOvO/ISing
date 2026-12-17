@@ -1,0 +1,118 @@
+// Voice test analysis (SPEC-02): usable range from glides, stability of sustained notes.
+// Pure functions only: frames in, numbers out.
+import { isVoicedFrame, type FrameReading } from '../music/frame'
+import { hzToMidi } from '../music/pitch'
+import { mean, medianFilter, percentile, standardDeviation } from '../music/stats'
+
+/** One analysed audio frame with its capture time. */
+export interface VoiceFrame extends FrameReading {
+  tMs: number
+}
+
+/** Median filter width over consecutive voiced pitches (SPEC-02: 5 frames). */
+export const MEDIAN_WINDOW_FRAMES = 5
+
+/** Usable range = 5th..95th percentile of voiced glide pitches (SPEC-02 §3). */
+export const RANGE_LOW_Q = 0.05
+export const RANGE_HIGH_Q = 0.95
+
+/**
+ * Fewer voiced frames than this -> "insufficient data" instead of a range.
+ * 【不确定】10 frames ≈ 0.17 s at 60 fps; only guards against empty/near-empty input.
+ */
+export const MIN_VOICED_FRAMES = 10
+
+/** Leading part of each sustained note that is ignored (attack / scooping into the pitch). */
+export const SUSTAIN_TRIM_MS = 500
+
+/**
+ * A sustained note counts as stable when std < 30 cents and >= 50% of frames are voiced.
+ * 【不确定】Provisional thresholds from SPEC-02 §3; tune with real recordings (vocal-audio-expert).
+ */
+export const STABLE_STD_MAX_CENTS = 30
+export const STABLE_VOICED_RATIO_MIN = 0.5
+
+export interface InsufficientData {
+  ok: false
+  reason: 'insufficient-data'
+}
+
+const INSUFFICIENT: InsufficientData = { ok: false, reason: 'insufficient-data' }
+
+export interface VocalRange {
+  ok: true
+  /** Rounded to the nearest semitone. */
+  lowMidi: number
+  highMidi: number
+  voicedFrameCount: number
+}
+
+export interface SustainedNoteStats {
+  ok: true
+  /** Standard deviation of the pitch after the trim, in cents. */
+  stdCents: number
+  /** Mean (pitch - reference) after the trim, in cents; positive = sharp. */
+  meanOffsetCents: number
+  /** Voiced frames / all frames after the trim, 0..1. */
+  voicedRatio: number
+  isStable: boolean
+}
+
+export interface PitchOptions {
+  /** Median filter width; 1 disables filtering. */
+  medianWindow?: number
+}
+
+/**
+ * Pitches (MIDI) of the voiced frames, in time order, median-filtered.
+ * The filter runs over the voiced sequence itself (unvoiced gaps are skipped), so an isolated
+ * spurious frame between silences is still smoothed by its voiced neighbours.
+ */
+export function voicedPitchesMidi(frames: readonly VoiceFrame[], options: PitchOptions = {}): number[] {
+  const rawMidi = frames.filter(isVoicedFrame).map((frame) => hzToMidi(frame.freqHz))
+  return medianFilter(rawMidi, options.medianWindow ?? MEDIAN_WINDOW_FRAMES)
+}
+
+/** Usable range from the glide segments' frames (pass low and high glide frames together). */
+export function computeVocalRange(frames: readonly VoiceFrame[]): VocalRange | InsufficientData {
+  const pitchesMidi = voicedPitchesMidi(frames)
+  if (pitchesMidi.length < MIN_VOICED_FRAMES) return INSUFFICIENT
+  const lowMidi = percentile(pitchesMidi, RANGE_LOW_Q)
+  const highMidi = percentile(pitchesMidi, RANGE_HIGH_Q)
+  if (lowMidi === null || highMidi === null) return INSUFFICIENT
+  return {
+    ok: true,
+    lowMidi: Math.round(lowMidi),
+    highMidi: Math.round(highMidi),
+    voicedFrameCount: pitchesMidi.length,
+  }
+}
+
+/**
+ * Stability of one sustained note sung against `referenceMidi`.
+ * The first SUSTAIN_TRIM_MS (measured from the first frame) are dropped.
+ */
+export function analyzeSustainedNote(
+  frames: readonly VoiceFrame[],
+  referenceMidi: number,
+): SustainedNoteStats | InsufficientData {
+  if (frames.length === 0) return INSUFFICIENT
+  const startMs = frames[0].tMs
+  const kept = frames.filter((frame) => frame.tMs - startMs >= SUSTAIN_TRIM_MS)
+  const pitchesMidi = voicedPitchesMidi(kept)
+  if (pitchesMidi.length < MIN_VOICED_FRAMES) return INSUFFICIENT
+
+  const stdMidi = standardDeviation(pitchesMidi)
+  const meanMidi = mean(pitchesMidi)
+  if (stdMidi === null || meanMidi === null) return INSUFFICIENT
+
+  const stdCents = stdMidi * 100
+  const voicedRatio = kept.filter(isVoicedFrame).length / kept.length
+  return {
+    ok: true,
+    stdCents,
+    meanOffsetCents: (meanMidi - referenceMidi) * 100,
+    voicedRatio,
+    isStable: stdCents < STABLE_STD_MAX_CENTS && voicedRatio >= STABLE_VOICED_RATIO_MIN,
+  }
+}
