@@ -1,0 +1,37 @@
+// UI copy (zh-CN). SPEC-01 ships Chinese only; keys are kept flat so ja can be added later.
+import type { MicErrorKind } from '../../audio/mic'
+
+export const zhCN = {
+  appTitle: '音高探针',
+  appSubtitle: '唱一个音，看看它在哪里',
+  start: '开始',
+  starting: '正在打开麦克风…',
+  stop: '停止',
+  noPitch: '—',
+  noPitchHint: '请唱一个长音',
+  idleHint: '点下面的「开始」，允许使用麦克风',
+  cents: 'cents',
+  inTune: '很准',
+  sharp: '偏高',
+  flat: '偏低',
+  graphTitle: '音高曲线（最近 8 秒）',
+  rangeTitle: '本次最低音 / 最高音',
+  rangeLow: '最低',
+  rangeHigh: '最高',
+  rangeEmpty: '还没有有效的声音，唱一段滑音试试',
+  reset: '重置',
+  debugTitle: '调试信息',
+  debugSampleRate: '采样率',
+  debugFrameLength: '帧长',
+  debugFps: '每秒处理帧数',
+  debugUa: '浏览器',
+  errors: {
+    insecure: '麦克风只能在 HTTPS 页面里使用。请用 https:// 开头的地址打开本页。',
+    unsupported: '这个浏览器不支持麦克风录音。请用最新版 Chrome（Android）或 Safari（iPhone）打开。',
+    denied: '没有拿到麦克风权限。请在浏览器地址栏左侧的权限设置里允许麦克风，然后再点「开始」。',
+    'no-device': '没有找到麦克风。请确认设备有可用的麦克风。',
+    busy: '麦克风好像正被其他应用使用。关掉通话或录音应用后再试一次。',
+    ended: '麦克风被中断了（可能来电或切换了设备）。再点一次「开始」即可继续。',
+    unknown: '打开麦克风时出了点问题。刷新页面后再试一次。',
+  } satisfies Record<MicErrorKind, string>,
+} as const

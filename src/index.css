@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+/* Design tokens from docs/STYLE_GUIDE.md (Tailwind v4 defines them in CSS via @theme). */
+@theme {
+  --color-primary: #ff7a59;
+  --color-accent: #2bb3a3;
+  --color-warn: #f5a524;
+  --color-ink: #1f2937;
+  --color-surface: #fffbf7;
+  --color-muted: #6b7280;
+  --color-line: #ece4dc;
+  /* Text-safe variants (>= 4.5:1 on surface). Brand colors above are for fills/lines. */
+  --color-primary-text: #c2410c;
+  --color-accent-text: #0f766e;
+  --color-warn-text: #a16207;
+  --color-on-primary: #1f2937;
+  --font-sans: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+
+/* Dark mode pairs */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ink: #f3f4f6;
+    --color-surface: #1b1714;
+    --color-muted: #a8a29e;
+    --color-line: #3a322c;
+    --color-primary-text: #ff7a59;
+    --color-accent-text: #2bb3a3;
+    --color-warn-text: #f5a524;
+  }
+}
+
+html,
+body {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
