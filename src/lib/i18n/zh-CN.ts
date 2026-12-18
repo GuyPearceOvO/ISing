@@ -91,17 +91,17 @@ export const zhCN = {
       `波动 ${stdCents} cents · 平均${offsetCents > 0 ? '偏高' : offsetCents < 0 ? '偏低' : '偏离'} ${Math.abs(offsetCents)} cents`,
   },
 
-  // Voice animal (SPEC-03). ja names for later: クジラ / クマ / シカ / ネコ / イルカ / ヒバリ.
+  // Voice animal (SPEC-03). ja names for later: クマ / ライオン / イヌ / ネコ / ウサギ / コトリ.
   animal: {
     title: (name: string) => `你的声音小动物：${name}`,
     note: '按你最舒服的音高分的趣味标签，不是专业声部。',
     animals: {
-      whale: { emoji: '🐋', name: '鲸鱼', description: '低沉、有共鸣' },
-      bear: { emoji: '🐻', name: '熊', description: '厚实、温暖' },
-      deer: { emoji: '🦌', name: '鹿', description: '柔和、稳' },
-      cat: { emoji: '🐱', name: '猫', description: '灵活、亲切' },
-      dolphin: { emoji: '🐬', name: '海豚', description: '明亮、轻快' },
-      lark: { emoji: '🐦', name: '云雀', description: '清亮、高飞' },
+      bear: { emoji: '🐻', name: '熊', description: '低沉、厚实' },
+      lion: { emoji: '🦁', name: '狮子', description: '有力量' },
+      dog: { emoji: '🐶', name: '狗', description: '亲切、自然' },
+      cat: { emoji: '🐱', name: '猫', description: '灵活' },
+      rabbit: { emoji: '🐰', name: '兔子', description: '轻快' },
+      bird: { emoji: '🐤', name: '小鸟', description: '清亮' },
     } satisfies Record<VoiceAnimal, { emoji: string; name: string; description: string }>,
   },
 
