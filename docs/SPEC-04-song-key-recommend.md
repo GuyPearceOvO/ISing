@@ -21,7 +21,7 @@
 - 音高内部一律是 MIDI 数；CSV 里写的是音名，读入时转换。
 - 文案按 `docs/STYLE_GUIDE.md` A 节：说"降 2 个半音会更舒服"，不说"你唱不上去"；不用红色。
 
-## 3. 歌曲表格式（`src/data/songs.csv`）
+## 3. 歌曲表格式（`src/data/songs.csv`）与数据来源
 
 | 列名 | 必填 | 例子 | 说明 |
 |---|---|---|---|
@@ -47,6 +47,13 @@
 | hiC | C5 | 523 Hz |
 
 规律：日本写法**在 A 处换八度**（mid2A、mid2B 之后是 mid2C…mid2G#，再往上才是 hiA）。【不确定】这是我对这种写法的理解，录第一首日文歌前，请 `vocal-audio-expert` 找一个可靠来源核对；或者 GU 拿一首自己熟的歌，用 `/debug` 唱最高音确认一次。
+
+### 数据从哪来（2026-12-18 调查）
+- **歌名、歌手**：自己写就够。以后要校对拼写或批量补信息，可以参考 MusicBrainz（开放的音乐资料库，核心数据是 CC0 公有领域协议，可以自由使用）。20 首不需要。依据：[MusicBrainz Data License](https://musicbrainz.org/doc/About/Data_License)
+- **人声最低/最高音**：**没有能合法直接拿来用的免费数据**。
+  - 日本有不少卡拉 OK 音域整理网站，只能**手动参考、自己核对**，不要抓取、不要整表照搬。
+  - Spotify 接口从 2024-11-27 起不再给新应用开放 audio features 等接口，而且它本来也只有"歌的调性、速度"，没有人声音域。依据：[Spotify 开发者博客](https://developer.spotify.com/blog/2024-11-27-changes-to-the-web-api)
+- **建议做法**：GU 听原曲，用 `/debug` 页跟唱（或用钢琴 App 对音）记下最低音和最高音，再和网上的数据交叉核对；两边差 2 个半音以上时，以自己听到的为准并在 `source` 里写明。中文歌网上的整理数据更少，主要靠自己核对。
 
 ## 4. 推荐算法（`src/domain/recommend/`）
 
